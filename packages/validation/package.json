@@ -16,6 +16,7 @@
   "scripts": {
     "build": "tsc -b",
     "type-check": "tsc --noEmit",
+    "lint": "eslint src",
     "clean": "rimraf dist"
   },
   "dependencies": {
