@@ -390,13 +390,13 @@ describe('PR34: Production Release, Backup & Rollback Suite', () => {
       let aiHasPorts = false;
 
       for (const line of lines) {
-        if (/^  postgres:/.test(line)) {
+        if (/^ {2}postgres:/.test(line)) {
           inPostgres = true;
           inAi = false;
-        } else if (/^  taskflow-ai:/.test(line)) {
+        } else if (/^ {2}taskflow-ai:/.test(line)) {
           inAi = true;
           inPostgres = false;
-        } else if (/^  [a-zA-Z0-9_-]+:/.test(line)) {
+        } else if (/^ {2}[a-zA-Z0-9_-]+:/.test(line)) {
           inPostgres = false;
           inAi = false;
         }

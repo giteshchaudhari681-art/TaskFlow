@@ -29,7 +29,6 @@ test.describe('E2E RBAC & Permission Enforcement Workflows', () => {
     });
     expect(memberRegRes.ok()).toBeTruthy();
     const memberJson = await memberRegRes.json();
-    const memberUser = memberJson.data.user;
     const memberToken = memberJson.data.accessToken;
 
     // Owner invites second user to owner's organization with MEMBER role

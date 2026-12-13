@@ -169,7 +169,7 @@ export function runProductionPreflight(): { total: number; passed: number; faile
     let inService = false;
     let hasPorts = false;
     for (const line of lines) {
-      if (/^  [a-zA-Z0-9_-]+:/.test(line)) {
+      if (/^ {2}[a-zA-Z0-9_-]+:/.test(line)) {
         if (line.startsWith(`  ${serviceName}:`)) {
           inService = true;
           continue;
