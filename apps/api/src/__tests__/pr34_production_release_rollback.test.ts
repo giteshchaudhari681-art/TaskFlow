@@ -416,7 +416,8 @@ describe('PR34: Production Release, Backup & Rollback Suite', () => {
   describe('8. Automated Production Preflight Execution', () => {
     it('8.1 executes full production preflight without error', async () => {
       // Evaluate the logic directly instead of spawning an expensive tsx subprocess.
-      const { runProductionPreflight } = await import('../../../../scripts/validate_production_release.js');
+      const { runProductionPreflight } =
+        await import('../../../../scripts/validate_production_release.js');
 
       const originalConsoleLog = console.log;
       console.log = vi.fn();
