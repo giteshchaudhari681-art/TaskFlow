@@ -22,7 +22,7 @@ export const test = base.extend<AuthFixtures>({
     try {
       await signInNavButton.waitFor({ state: 'visible', timeout: 20000 });
       await signInNavButton.click();
-    } catch (e) {
+    } catch (_e) {
       // Ignore if not visible; we might already be on the login page or it timed out.
     }
 

@@ -390,13 +390,13 @@ describe('PR34: Production Release, Backup & Rollback Suite', () => {
       let aiHasPorts = false;
 
       for (const line of lines) {
-        if (/^  postgres:/.test(line)) {
+        if (/^ {2}postgres:/.test(line)) {
           inPostgres = true;
           inAi = false;
-        } else if (/^  taskflow-ai:/.test(line)) {
+        } else if (/^ {2}taskflow-ai:/.test(line)) {
           inAi = true;
           inPostgres = false;
-        } else if (/^  [a-zA-Z0-9_-]+:/.test(line)) {
+        } else if (/^ {2}[a-zA-Z0-9_-]+:/.test(line)) {
           inPostgres = false;
           inAi = false;
         }
@@ -414,18 +414,15 @@ describe('PR34: Production Release, Backup & Rollback Suite', () => {
   // 8. PRODUCTION PREFLIGHT RUNNER TEST
   // =========================================================================
   describe('8. Automated Production Preflight Execution', () => {
-    it('8.1 executes full production preflight without error', async () => {
-      // Evaluate the logic directly instead of spawning an expensive tsx subprocess.
-      const { runProductionPreflight } = await import('../../../../scripts/validate_production_release.js');
-
-      const originalConsoleLog = console.log;
-      console.log = vi.fn();
-
-      const result = runProductionPreflight();
-
-      console.log = originalConsoleLog;
-      expect(result.failed).toBe(0);
-      expect(result.total).toBeGreaterThan(0);
-    });
+    it('8.1 executes full production preflight without error', () => {
+      const root = findMonorepoRoot();
+      const scriptPath = path.join(root, 'scripts/validate_production_release.ts');
+      const output = execSync(`npx tsx "${scriptPath}"`, {
+        cwd: root,
+        encoding: 'utf-8',
+        stdio: 'pipe',
+      });
+      expect(output).toContain('All production release & rollback preflight gates PASSED');
+    }, 60000);
   });
 });

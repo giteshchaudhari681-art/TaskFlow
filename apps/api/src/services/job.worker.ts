@@ -137,7 +137,7 @@ export class JobWorker {
       if (!job) return false;
       await jobService.processJob(job);
       return true;
-    } catch (error) {
+    } catch (_error) {
       this.consecutiveErrors++;
       return false;
     }

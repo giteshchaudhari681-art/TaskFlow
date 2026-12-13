@@ -112,7 +112,7 @@ async function main() {
   console.log(`✅ Seeded Project: ${project.name} [${project.key}]`);
 
   // 5. Labels (Project-scoped)
-  const bugLabel = await prisma.label.create({
+  await prisma.label.create({
     data: { projectId: project.id, name: 'Bug', normalizedName: 'bug', color: 'red' },
   });
   const coreLabel = await prisma.label.create({
