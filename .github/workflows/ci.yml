@@ -103,7 +103,7 @@ jobs:
         run: npm run test:e2e
         env:
           CI: 'true'
-          DATABASE_URL: postgresql://postgres:postgrespassword@localhost:5432/taskflow_ci?schema=public
+          DATABASE_URL: postgresql://postgres:postgrespassword@localhost:5433/taskflow_test?schema=public
           JWT_SECRET: ci-test-jwt-secret-min-32-chars-for-taskflow
           COOKIE_SECRET: ci-test-cookie-secret-min-32-chars-taskflow
           E2E_BASE_URL: http://localhost:5173
