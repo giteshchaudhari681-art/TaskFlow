@@ -20,7 +20,10 @@ export default async function setup() {
     });
     console.log('[globalSetup] Migrations applied successfully.');
   } catch (err) {
-    console.error('[globalSetup] FATAL ERROR: Failed to apply Prisma migrations to test database.', err);
+    console.error(
+      '[globalSetup] FATAL ERROR: Failed to apply Prisma migrations to test database.',
+      err
+    );
     process.exit(1);
   }
 }
