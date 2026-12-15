@@ -250,8 +250,8 @@ export const api = {
  },
 
  // User Profile & Security
- getProfile: async () => {
-  const res = await apiFetch<UserProfile>('/users/me');
+ getProfile: async (signal?: AbortSignal) => {
+  const res = await apiFetch<UserProfile>('/users/me', { signal });
   return res.data;
  },
 
@@ -337,12 +337,18 @@ export const api = {
 export const orgApi = api;
 
 export const projectApi = {
- listProjects: async (organizationId: string, filter?: { status?: string; search?: string }) => {
+ listProjects: async (
+  organizationId: string,
+  filter?: { status?: string; search?: string },
+  signal?: AbortSignal
+ ) => {
   const params = new URLSearchParams();
   if (filter?.status && filter.status !== 'ALL') params.append('status', filter.status);
   if (filter?.search) params.append('search', filter.search);
   const qs = params.toString() ? `?${params.toString()}` : '';
-  const res = await apiFetch<ProjectListItem[]>(`/organizations/${organizationId}/projects${qs}`);
+  const res = await apiFetch<ProjectListItem[]>(`/organizations/${organizationId}/projects${qs}`, {
+   signal,
+  });
   return res.data;
  },
 
@@ -354,19 +360,22 @@ export const projectApi = {
   return res.data;
  },
 
- getProject: async (organizationId: string, projectId: string) => {
+ getProject: async (organizationId: string, projectId: string, signal?: AbortSignal) => {
   const res = await apiFetch<ProjectDetail>(
-   `/organizations/${organizationId}/projects/${projectId}`
+   `/organizations/${organizationId}/projects/${projectId}`,
+   { signal }
   );
   return res.data;
  },
 
  getDashboard: async (
   organizationId: string,
-  projectId: string
+  projectId: string,
+  signal?: AbortSignal
  ): Promise<ProjectDashboardResponse> => {
   const res = await apiFetch<ProjectDashboardResponse>(
-   `/organizations/${organizationId}/projects/${projectId}/dashboard`
+   `/organizations/${organizationId}/projects/${projectId}/dashboard`,
+   { signal }
   );
   return res.data;
  },
@@ -421,9 +430,10 @@ export const projectApi = {
   return res.data;
  },
 
- getMembers: async (organizationId: string, projectId: string) => {
+ getMembers: async (organizationId: string, projectId: string, signal?: AbortSignal) => {
   const res = await apiFetch<ProjectMemberDetail[]>(
-   `/organizations/${organizationId}/projects/${projectId}/members`
+   `/organizations/${organizationId}/projects/${projectId}/members`,
+   { signal }
   );
   return res.data;
  },
@@ -467,7 +477,12 @@ export const projectApi = {
 };
 
 export const taskApi = {
- listTasks: async (organizationId: string, projectId: string, filters?: TaskFilterParams) => {
+ listTasks: async (
+  organizationId: string,
+  projectId: string,
+  filters?: TaskFilterParams,
+  signal?: AbortSignal
+ ) => {
   const params = new URLSearchParams();
   if (filters?.status) params.set('status', filters.status);
   if (filters?.priority) params.set('priority', filters.priority);
@@ -484,7 +499,8 @@ export const taskApi = {
 
   const queryString = params.toString() ? `?${params.toString()}` : '';
   const res = await apiFetch<TaskListItem[]>(
-   `/organizations/${organizationId}/projects/${projectId}/tasks${queryString}`
+   `/organizations/${organizationId}/projects/${projectId}/tasks${queryString}`,
+   { signal }
   );
   return res.data;
  },
@@ -500,9 +516,15 @@ export const taskApi = {
   return res.data;
  },
 
- getTask: async (organizationId: string, projectId: string, taskId: string) => {
+ getTask: async (
+  organizationId: string,
+  projectId: string,
+  taskId: string,
+  signal?: AbortSignal
+ ) => {
   const res = await apiFetch<TaskDetail>(
-   `/organizations/${organizationId}/projects/${projectId}/tasks/${taskId}`
+   `/organizations/${organizationId}/projects/${projectId}/tasks/${taskId}`,
+   { signal }
   );
   return res.data;
  },
@@ -984,20 +1006,23 @@ export const activityApi = {
 };
 
 export const notificationApi = {
- list: async (options?: {
-  limit?: number;
-  unreadOnly?: boolean;
- }): Promise<NotificationListResponse> => {
+ list: async (
+  options?: {
+   limit?: number;
+   unreadOnly?: boolean;
+  },
+  signal?: AbortSignal
+ ): Promise<NotificationListResponse> => {
   const params = new URLSearchParams();
   if (options?.limit) params.set('limit', String(options.limit));
   if (options?.unreadOnly !== undefined) params.set('unreadOnly', String(options.unreadOnly));
   const query = params.toString() ? `?${params.toString()}` : '';
-  const res = await apiFetch<NotificationListResponse>(`/notifications${query}`);
+  const res = await apiFetch<NotificationListResponse>(`/notifications${query}`, { signal });
   return res.data;
  },
 
- getUnreadCount: async (): Promise<UnreadCountResponse> => {
-  const res = await apiFetch<UnreadCountResponse>('/notifications/unread-count');
+ getUnreadCount: async (signal?: AbortSignal): Promise<UnreadCountResponse> => {
+  const res = await apiFetch<UnreadCountResponse>('/notifications/unread-count', { signal });
   return res.data;
  },
 
@@ -1035,18 +1060,21 @@ export const notificationApi = {
 };
 
 export const workApi = {
- getMyWork: async (options?: {
-  filter?: MyWorkFilter;
-  projectId?: string;
-  search?: string;
- }): Promise<MyWorkResponse> => {
+ getMyWork: async (
+  options?: {
+   filter?: MyWorkFilter;
+   projectId?: string;
+   search?: string;
+  },
+  signal?: AbortSignal
+ ): Promise<MyWorkResponse> => {
   const params = new URLSearchParams();
   if (options?.filter) params.set('filter', options.filter);
   if (options?.projectId) params.set('projectId', options.projectId);
   if (options?.search) params.set('search', options.search);
   const query = params.toString() ? `?${params.toString()}` : '';
 
-  const res = await apiFetch<MyWorkResponse>(`/work/my-work${query}`);
+  const res = await apiFetch<MyWorkResponse>(`/work/my-work${query}`, { signal });
   return res.data;
  },
 };
@@ -1079,7 +1107,8 @@ export const searchApi = {
 export const auditApi = {
  listAuditEvents: async (
   organizationId: string,
-  filter?: AuditEventsFilter
+  filter?: AuditEventsFilter,
+  signal?: AbortSignal
  ): Promise<{ items: AuditEvent[]; meta?: ApiResponseMeta }> => {
   const params = new URLSearchParams();
   if (filter?.action) params.set('action', filter.action);
@@ -1093,7 +1122,8 @@ export const auditApi = {
   const query = params.toString() ? `?${params.toString()}` : '';
 
   const res = await apiFetch<AuditEvent[]>(
-   `/organizations/${organizationId}/audit-events${query}`
+   `/organizations/${organizationId}/audit-events${query}`,
+   { signal }
   );
   return {
    items: res.data,
@@ -1103,8 +1133,10 @@ export const auditApi = {
 };
 
 export const usageApi = {
- getUsage: async (organizationId: string): Promise<OrganizationUsage> => {
-  const res = await apiFetch<OrganizationUsage>(`/organizations/${organizationId}/usage`);
+ getUsage: async (organizationId: string, signal?: AbortSignal): Promise<OrganizationUsage> => {
+  const res = await apiFetch<OrganizationUsage>(`/organizations/${organizationId}/usage`, {
+   signal,
+  });
   return res.data;
  },
  updatePlan: async (
