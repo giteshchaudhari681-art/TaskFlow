@@ -2,7 +2,9 @@ import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter, useLocation } from 'react-router-dom';
+import { QueryClientProvider } from '@tanstack/react-query';
 import { AppRoutes } from '../App';
+import { createQueryClient } from '../lib/queryClient';
 
 const mockUseAuth = vi.fn();
 
@@ -102,13 +104,21 @@ const LocationDisplay: React.FC = () => {
   return <div data-testid="location-display">{location.pathname}</div>;
 };
 
-const renderWithRouter = (initialEntries: string[]) =>
-  render(
-    <MemoryRouter initialEntries={initialEntries}>
-      <LocationDisplay />
-      <AppRoutes skipLoader />
-    </MemoryRouter>
+const renderWithRouter = (initialEntries: string[]) => {
+  const testQueryClient = createQueryClient({
+    queries: {
+      retry: false,
+    },
+  });
+  return render(
+    <QueryClientProvider client={testQueryClient}>
+      <MemoryRouter initialEntries={initialEntries}>
+        <LocationDisplay />
+        <AppRoutes skipLoader />
+      </MemoryRouter>
+    </QueryClientProvider>
   );
+};
 
 describe('React Router Integration', () => {
   beforeEach(() => {
