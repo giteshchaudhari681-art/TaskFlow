@@ -78,6 +78,6 @@ test.describe('E2E Production Hardening & System Resilience Workflows', () => {
     await expect(page.getByRole('button', { name: /^sign in$/i }).first()).toBeVisible({
       timeout: 10000,
     });
-    await expect(page.getByRole('button', { name: 'Projects', exact: true })).not.toBeVisible();
+    await expect(page.getByRole('link', { name: 'Projects', exact: true })).not.toBeVisible();
   });
 });

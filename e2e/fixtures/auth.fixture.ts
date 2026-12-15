@@ -45,7 +45,7 @@ export const test = base.extend<AuthFixtures>({
     await loginResponsePromise;
 
     // Wait until authenticated navigation / hero is visible
-    await page.getByRole('button', { name: 'Home' }).waitFor({ state: 'visible', timeout: 15000 });
+    await page.getByRole('link', { name: 'Home' }).waitFor({ state: 'visible', timeout: 15000 });
 
     await use(page);
   },

@@ -42,7 +42,7 @@ export class LoginPage {
     this.switchToLoginButton = page.getByRole('button', { name: /sign in to existing account/i });
 
     // Authenticated state
-    this.activeWorkspaceIndicator = page.getByRole('button', { name: 'Home' });
+    this.activeWorkspaceIndicator = page.getByRole('link', { name: 'Home' });
   }
 
   /**
