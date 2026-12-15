@@ -1,4 +1,16 @@
 import React, { useState, useEffect } from 'react';
+import {
+  Routes,
+  Route,
+  Navigate,
+  NavLink,
+  Link,
+  Outlet,
+  useNavigate,
+  useParams,
+  useSearchParams,
+  useMatch,
+} from 'react-router-dom';
 import { motion, useMotionTemplate, useMotionValue, AnimatePresence } from 'framer-motion';
 import {
   Layers,
@@ -34,117 +46,55 @@ import { ErrorBoundary } from './components/common/ErrorBoundary';
 import { CinematicLoader } from './components/common/CinematicLoader';
 import { LandingPage } from './components/landing/LandingPage';
 import { Select } from './components/ui/Select';
+import { ProtectedRoute } from './routes/ProtectedRoute';
+import { PublicOnlyRoute } from './routes/PublicOnlyRoute';
+import { NotFoundPage } from './components/common/NotFoundPage';
 
-const MainApp: React.FC = () => {
-  const { user, activeOrg, organizations, setActiveOrg, isAuthenticated, isLoading, logout } =
-    useAuth();
-  const [authView, setAuthView] = useState<'landing' | 'login' | 'register'>('landing');
-  const [currentView, setCurrentView] = useState<
-    'dashboard' | 'projects' | 'project-details' | 'settings' | 'my-work'
-  >('dashboard');
-  const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null);
-  const [deepLinkTaskId, setDeepLinkTaskId] = useState<string | null>(null);
-  const [isSearchOpen, setIsSearchOpen] = useState(false);
-  const [settingsTab, setSettingsTab] = useState<SettingsTab>('profile');
-  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
-  const [health, setHealth] = useState<HealthCheckData | null>(null);
-  const [healthLoading, setHealthLoading] = useState<boolean>(true);
-  const [healthError, setHealthError] = useState<string | null>(null);
-  const [isLoaderDone, setIsLoaderDone] = useState(false);
+const VALID_SETTINGS_TABS: ReadonlyArray<SettingsTab> = [
+  'profile',
+  'security',
+  'workspace',
+  'members',
+  'notifications',
+  'audit',
+  'usage',
+];
 
-  const fetchHealth = async () => {
-    setHealthLoading(true);
-    setHealthError(null);
-    try {
-      const res = await fetch('/api/v1/health');
-      if (!res.ok) throw new Error(`HTTP ${res.status}: ${res.statusText}`);
-      const json = await res.json();
-      if (json.success && json.data) {
-        setHealth(json.data);
-      } else {
-        throw new Error(json.error?.message || 'Unexpected response format');
-      }
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Failed to connect to API server';
-      setHealthError(msg);
-      setHealth(null);
-    } finally {
-      setHealthLoading(false);
-    }
-  };
+interface SidebarNavProps {
+  mobile?: boolean;
+  healthStatus: 'loading' | 'healthy' | 'error';
+  onCloseMobile: () => void;
+  onLogout: () => void;
+}
 
-  useEffect(() => {
-    fetchHealth();
-  }, []);
-
-  useEffect(() => {
-    if (!isAuthenticated) {
-      setCurrentView('dashboard');
-      setSelectedProjectId(null);
-      setDeepLinkTaskId(null);
-    }
-  }, [isAuthenticated]);
-
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
-        e.preventDefault();
-        setIsSearchOpen(prev => !prev);
-      } else if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === 'p') {
-        e.preventDefault();
-        setIsSearchOpen(true);
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, []);
-
-  const platformKey = getPlatformCommandKey();
-
-  const openSettings = (tab: SettingsTab = 'profile') => {
-    setSettingsTab(tab);
-    setDeepLinkTaskId(null);
-    setCurrentView('settings');
-    setIsMobileMenuOpen(false);
-  };
-
-  const handleOpenTask = (projectId: string, taskId: string) => {
-    setSelectedProjectId(projectId);
-    setDeepLinkTaskId(taskId);
-    setCurrentView('project-details');
-  };
-
-  const healthStatus = healthLoading
-    ? 'loading'
-    : healthError
-      ? 'error'
-      : health?.status === 'healthy'
-        ? 'healthy'
-        : 'error';
-
-  // Cinematic Loader state is now handled in the main return
+const SidebarNav: React.FC<SidebarNavProps> = ({
+  mobile = false,
+  healthStatus,
+  onCloseMobile,
+  onLogout,
+}) => {
+  const { user, activeOrg, organizations, setActiveOrg, isAuthenticated } = useAuth();
+  const projectsMatch = useMatch('/projects/*');
+  const indicatorLayoutId = mobile ? 'mobile-nav-active-indicator' : 'nav-active-indicator';
 
   const navItems = [
-    { id: 'dashboard', label: 'Home', icon: LayoutDashboard, view: 'dashboard' as const },
-    { id: 'projects', label: 'Projects', icon: Layers, view: 'projects' as const },
-    { id: 'my-work', label: 'My Work', icon: CheckSquare, view: 'my-work' as const },
+    { id: 'dashboard', label: 'Home', icon: LayoutDashboard, to: '/dashboard' },
+    { id: 'projects', label: 'Projects', icon: Layers, to: '/projects' },
+    { id: 'my-work', label: 'My Work', icon: CheckSquare, to: '/my-work' },
   ];
 
-  const isNavActive = (view: typeof currentView | 'projects') =>
-    currentView === view || (view === 'projects' && currentView === 'project-details');
+  const adminItems: { id: SettingsTab; label: string; icon: React.FC<{ className?: string }> }[] = [
+    { id: 'members', label: 'Members', icon: Users },
+    { id: 'usage', label: 'Usage', icon: Gauge },
+    { id: 'audit', label: 'Audit', icon: ShieldCheck },
+    { id: 'workspace', label: 'Settings', icon: Settings },
+  ];
 
-  const SidebarNav = ({ mobile = false }: { mobile?: boolean }) => (
+  return (
     <div className="flex flex-col h-full">
-      <button
-        type="button"
-        onClick={() => {
-          if (!isAuthenticated) {
-            setAuthView('landing');
-          } else {
-            setCurrentView('dashboard');
-            setIsMobileMenuOpen(false);
-          }
-        }}
+      <Link
+        to={isAuthenticated ? '/dashboard' : '/'}
+        onClick={onCloseMobile}
         className="flex items-center gap-2.5 px-5 h-14 border-b border-[#2e2924] shrink-0 text-left"
       >
         <span className="w-7 h-7 rounded-[4px] bg-[#c45c26] text-white flex items-center justify-center relative">
@@ -167,70 +117,71 @@ const MainApp: React.FC = () => {
           />
         </span>
         <span className="font-display text-[1.05rem] text-[#f3ede4]">TaskFlow</span>
-      </button>
+      </Link>
 
       {isAuthenticated && (
         <nav className="flex-1 py-4">
           <div className="px-5 mb-2 tf-kicker">Workspace</div>
-          {navItems.map(({ id, label, icon: Icon, view }) => {
-            const active = isNavActive(view);
-            return (
-              <button
-                key={id}
-                type="button"
-                id={mobile ? `mobile-nav-${id}` : `nav-${id}`}
-                onClick={() => {
-                  if (view === 'my-work') setDeepLinkTaskId(null);
-                  setCurrentView(view);
-                  setIsMobileMenuOpen(false);
-                }}
-                className={`tf-nav-item relative ${active ? 'tf-nav-item-active' : ''}`}
-              >
-                {active && (
-                  <motion.div
-                    layoutId="nav-active-indicator"
-                    className="absolute left-0 top-1.5 bottom-1.5 w-0.5 bg-[#c45c26]"
-                    initial={false}
-                    transition={{ type: 'spring', stiffness: 300, damping: 30 }}
-                  />
-                )}
-                <Icon className="w-3.5 h-3.5 shrink-0" />
-                {label}
-              </button>
-            );
-          })}
+          {navItems.map(({ id, label, icon: Icon, to }) => (
+            <NavLink
+              key={id}
+              to={to}
+              id={mobile ? `mobile-nav-${id}` : `nav-${id}`}
+              onClick={onCloseMobile}
+              className={({ isActive }) => {
+                const active = isActive || (id === 'projects' && Boolean(projectsMatch));
+                return `tf-nav-item relative ${active ? 'tf-nav-item-active' : ''}`;
+              }}
+            >
+              {({ isActive }) => {
+                const active = isActive || (id === 'projects' && Boolean(projectsMatch));
+                return (
+                  <>
+                    {active && (
+                      <motion.div
+                        layoutId={indicatorLayoutId}
+                        className="absolute left-0 top-1.5 bottom-1.5 w-0.5 bg-[#c45c26]"
+                        initial={false}
+                        transition={{ type: 'spring', stiffness: 300, damping: 30 }}
+                      />
+                    )}
+                    <Icon className="w-3.5 h-3.5 shrink-0" />
+                    {label}
+                  </>
+                );
+              }}
+            </NavLink>
+          ))}
 
           <div className="mx-5 my-5 tf-rule" />
 
           <div className="px-5 mb-2 tf-kicker">Admin</div>
-          {[
-            { id: 'members', label: 'Members', icon: Users },
-            { id: 'usage', label: 'Usage', icon: Gauge },
-            { id: 'audit', label: 'Audit', icon: ShieldCheck },
-            { id: 'workspace', label: 'Settings', icon: Settings },
-          ].map(({ id, label, icon: Icon }) => {
-            const active = currentView === 'settings' && settingsTab === id;
-            return (
-              <button
-                key={id}
-                type="button"
-                id={mobile ? `mobile-nav-settings-${id}` : undefined}
-                onClick={() => openSettings(id as any)}
-                className={`tf-nav-item relative ${active ? 'tf-nav-item-active' : ''}`}
-              >
-                {active && (
-                  <motion.div
-                    layoutId="nav-active-indicator"
-                    className="absolute left-0 top-1.5 bottom-1.5 w-0.5 bg-[#c45c26]"
-                    initial={false}
-                    transition={{ type: 'spring', stiffness: 300, damping: 30 }}
-                  />
-                )}
-                <Icon className="w-3.5 h-3.5 shrink-0" />
-                {label}
-              </button>
-            );
-          })}
+          {adminItems.map(({ id, label, icon: Icon }) => (
+            <NavLink
+              key={id}
+              to={`/settings/${id}`}
+              id={mobile ? `mobile-nav-settings-${id}` : undefined}
+              onClick={onCloseMobile}
+              className={({ isActive }) =>
+                `tf-nav-item relative ${isActive ? 'tf-nav-item-active' : ''}`
+              }
+            >
+              {({ isActive }) => (
+                <>
+                  {isActive && (
+                    <motion.div
+                      layoutId={indicatorLayoutId}
+                      className="absolute left-0 top-1.5 bottom-1.5 w-0.5 bg-[#c45c26]"
+                      initial={false}
+                      transition={{ type: 'spring', stiffness: 300, damping: 30 }}
+                    />
+                  )}
+                  <Icon className="w-3.5 h-3.5 shrink-0" />
+                  {label}
+                </>
+              )}
+            </NavLink>
+          ))}
         </nav>
       )}
 
@@ -266,9 +217,9 @@ const MainApp: React.FC = () => {
             </div>
           )}
           <div className="flex items-center justify-between gap-2">
-            <button
-              type="button"
-              onClick={() => openSettings('profile')}
+            <Link
+              to="/settings/profile"
+              onClick={onCloseMobile}
               className="flex items-center gap-2 min-w-0 text-left"
             >
               <span className="w-7 h-7 rounded-[4px] bg-[#c45c26] flex items-center justify-center text-[11px] font-semibold text-white overflow-hidden shrink-0">
@@ -279,14 +230,10 @@ const MainApp: React.FC = () => {
                 )}
               </span>
               <span className="truncate text-xs text-[#f3ede4]">{user.name}</span>
-            </button>
+            </Link>
             <button
               type="button"
-              onClick={() => {
-                setAuthView('login');
-                setCurrentView('dashboard');
-                logout();
-              }}
+              onClick={onLogout}
               title="Sign out"
               aria-label="Sign Out"
               className="p-1.5 text-[#9c948a] hover:text-[#f3ede4]"
@@ -298,226 +245,362 @@ const MainApp: React.FC = () => {
       )}
     </div>
   );
+};
+
+interface AuthenticatedLayoutProps {
+  healthStatus: 'loading' | 'healthy' | 'error';
+}
+
+const AuthenticatedLayout: React.FC<AuthenticatedLayoutProps> = ({ healthStatus }) => {
+  const { user, activeOrg, logout } = useAuth();
+  const navigate = useNavigate();
+  const projectMatch = useMatch('/projects/:projectId/*');
+  const selectedProjectId = projectMatch?.params.projectId ?? null;
+
+  const [isSearchOpen, setIsSearchOpen] = useState(false);
+  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setIsSearchOpen(prev => !prev);
+      } else if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === 'p') {
+        e.preventDefault();
+        setIsSearchOpen(true);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, []);
+
+  const platformKey = getPlatformCommandKey();
+
+  const handleOpenTask = (projectId: string, taskId: string) => {
+    navigate(`/projects/${projectId}/tasks/${taskId}`);
+  };
+
+  const handleLogout = async () => {
+    await logout();
+    navigate('/login', { replace: true });
+  };
+
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 6 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.25, ease: 'easeOut' }}
+      className="h-screen w-full bg-[#070707] text-[#F5F5F5] flex selection:bg-[#FF6A21]/30 overflow-hidden"
+    >
+      <aside className="hidden lg:flex w-[232px] shrink-0 border-r border-[#2e2924] bg-[#161310] flex-col h-full">
+        <SidebarNav
+          healthStatus={healthStatus}
+          onCloseMobile={() => setIsMobileMenuOpen(false)}
+          onLogout={handleLogout}
+        />
+      </aside>
+
+      <div className="flex-1 min-w-0 flex flex-col h-full">
+        <header className="shrink-0 z-50 bg-[#141210]/95 border-b border-[#2e2924]">
+          <div className="h-14 px-4 sm:px-6 flex items-center justify-between gap-4">
+            <div className="flex items-center gap-3 min-w-0">
+              {activeOrg && (
+                <div className="hidden sm:block min-w-0">
+                  <ProjectSwitcher
+                    organizationId={activeOrg.organizationId}
+                    selectedProjectId={selectedProjectId}
+                    onSelectProject={id => navigate(`/projects/${id}`)}
+                    onViewAllProjects={() => navigate('/projects')}
+                  />
+                </div>
+              )}
+            </div>
+
+            <div className="flex items-center gap-1.5 shrink-0">
+              {user && (
+                <>
+                  {activeOrg && (
+                    <button
+                      type="button"
+                      id="global-search-trigger"
+                      onClick={() => setIsSearchOpen(true)}
+                      className="flex items-center gap-2 px-2.5 py-1.5 text-xs text-[#9c948a] hover:text-[#f3ede4] hover:bg-[#1c1916] rounded-[4px] transition-colors"
+                      title={`Search (${platformKey}K)`}
+                    >
+                      <Search className="w-3.5 h-3.5" />
+                      <span className="hidden sm:inline">Search</span>
+                      <kbd className="hidden md:inline px-1 py-0.5 text-[10px] font-mono text-[#7d756c] border border-[#3a342c] rounded-[3px]">
+                        {platformKey}K
+                      </kbd>
+                    </button>
+                  )}
+                  <NotificationCenter onOpenTask={handleOpenTask} />
+                  <button
+                    type="button"
+                    id="user-avatar-btn"
+                    onClick={() => navigate('/settings/profile')}
+                    title="Profile settings"
+                    className="w-7 h-7 rounded-[4px] bg-[#c45c26] flex items-center justify-center text-[11px] font-semibold text-white overflow-hidden"
+                  >
+                    {user.avatarUrl ? (
+                      <img src={user.avatarUrl} alt="" className="w-full h-full object-cover" />
+                    ) : (
+                      user.name.charAt(0).toUpperCase()
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => navigate('/settings/profile')}
+                    title="Settings"
+                    className="p-1.5 text-[#9c948a] hover:text-[#f3ede4] rounded-[4px] hover:bg-[#1c1916]"
+                  >
+                    <Settings className="w-4 h-4" />
+                  </button>
+                  <button
+                    type="button"
+                    id="mobile-menu-toggle"
+                    onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
+                    aria-label="Toggle Navigation"
+                    className="lg:hidden p-1.5 text-[#9c948a] hover:text-[#f3ede4]"
+                  >
+                    {isMobileMenuOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
+                  </button>
+                </>
+              )}
+            </div>
+          </div>
+
+          {isMobileMenuOpen && (
+            <div className="lg:hidden border-t border-[#2e2924] bg-[#161310] max-h-[80vh] overflow-y-auto">
+              <SidebarNav
+                mobile
+                healthStatus={healthStatus}
+                onCloseMobile={() => setIsMobileMenuOpen(false)}
+                onLogout={handleLogout}
+              />
+            </div>
+          )}
+        </header>
+
+        <main className="flex-1 w-full overflow-y-auto">
+          <Outlet />
+        </main>
+      </div>
+
+      {activeOrg && (
+        <GlobalSearchModal
+          isOpen={isSearchOpen}
+          onClose={() => setIsSearchOpen(false)}
+          organizationId={activeOrg.organizationId}
+          onSelectTask={handleOpenTask}
+          onSelectProject={id => navigate(`/projects/${id}`)}
+          goToDashboard={() => navigate('/dashboard')}
+          goToProjects={() => navigate('/projects')}
+          goToMyWork={() => navigate('/my-work')}
+          openNotifications={() => {}}
+          openSettings={(tab = 'profile') => navigate(`/settings/${tab}`)}
+        />
+      )}
+    </motion.div>
+  );
+};
+
+const ProjectsListRoute: React.FC = () => {
+  const { activeOrg } = useAuth();
+  const navigate = useNavigate();
+
+  if (!activeOrg) {
+    return (
+      <div className="px-4 sm:px-8 lg:px-10 py-8 text-sm text-[#9c948a]">
+        No active workspace selected.
+      </div>
+    );
+  }
+
+  return (
+    <div className="px-4 sm:px-8 lg:px-10 py-8 w-full">
+      <ProjectsList
+        organizationId={activeOrg.organizationId}
+        organizationName={activeOrg.organizationName}
+        onSelectProject={id => navigate(`/projects/${id}`)}
+      />
+    </div>
+  );
+};
+
+const ProjectDetailRoute: React.FC = () => {
+  const { activeOrg } = useAuth();
+  const { projectId, taskId } = useParams<{ projectId: string; taskId?: string }>();
+  const [searchParams] = useSearchParams();
+  const navigate = useNavigate();
+
+  if (!activeOrg || !projectId) {
+    return <NotFoundPage />;
+  }
+
+  const initialTaskId = taskId ?? searchParams.get('taskId');
+
+  return (
+    <div className="px-4 sm:px-8 lg:px-10 py-8 w-full">
+      <ProjectDetailShell
+        organizationId={activeOrg.organizationId}
+        projectId={projectId}
+        initialTaskId={initialTaskId}
+        onBack={() => navigate('/projects')}
+      />
+    </div>
+  );
+};
+
+const MyWorkRoute: React.FC = () => {
+  const navigate = useNavigate();
+  return (
+    <div className="px-4 sm:px-8 lg:px-10 py-8 w-full">
+      <MyWorkView
+        onOpenTask={(projectId, taskId) => navigate(`/projects/${projectId}/tasks/${taskId}`)}
+      />
+    </div>
+  );
+};
+
+const SettingsRoute: React.FC = () => {
+  const { tab } = useParams<{ tab?: string }>();
+  const navigate = useNavigate();
+
+  if (tab && !VALID_SETTINGS_TABS.includes(tab as SettingsTab)) {
+    return <NotFoundPage />;
+  }
+
+  return (
+    <div className="px-4 sm:px-8 lg:px-10 py-8 w-full">
+      <SettingsLayout
+        initialTab={(tab as SettingsTab) || 'profile'}
+        onBackToDashboard={() => navigate('/dashboard')}
+        onTabChange={nextTab => navigate(`/settings/${nextTab}`)}
+      />
+    </div>
+  );
+};
+
+interface AppRoutesProps {
+  skipLoader?: boolean;
+}
+
+export const AppRoutes: React.FC<AppRoutesProps> = ({ skipLoader = false }) => {
+  const { user, activeOrg, isLoading } = useAuth();
+  const navigate = useNavigate();
+  const [health, setHealth] = useState<HealthCheckData | null>(null);
+  const [healthLoading, setHealthLoading] = useState<boolean>(true);
+  const [healthError, setHealthError] = useState<string | null>(null);
+  const [isLoaderDone, setIsLoaderDone] = useState(skipLoader);
+
+  const fetchHealth = async () => {
+    setHealthLoading(true);
+    setHealthError(null);
+    try {
+      const res = await fetch('/api/v1/health');
+      if (!res.ok) throw new Error(`HTTP ${res.status}: ${res.statusText}`);
+      const json = await res.json();
+      if (json.success && json.data) {
+        setHealth(json.data);
+      } else {
+        throw new Error(json.error?.message || 'Unexpected response format');
+      }
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Failed to connect to API server';
+      setHealthError(msg);
+      setHealth(null);
+    } finally {
+      setHealthLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchHealth();
+  }, []);
+
+  const healthStatus: 'loading' | 'healthy' | 'error' = healthLoading
+    ? 'loading'
+    : healthError
+      ? 'error'
+      : health?.status === 'healthy'
+        ? 'healthy'
+        : 'error';
 
   return (
     <>
-      <AnimatePresence>
-        {!isLoaderDone && (
-          <CinematicLoader isLoading={isLoading} onComplete={() => setIsLoaderDone(true)} />
-        )}
-      </AnimatePresence>
+      {!skipLoader && (
+        <AnimatePresence>
+          {!isLoaderDone && (
+            <CinematicLoader isLoading={isLoading} onComplete={() => setIsLoaderDone(true)} />
+          )}
+        </AnimatePresence>
+      )}
       {isLoaderDone && (
-        <motion.div
-          initial={{ opacity: 0, y: 6 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.25, ease: 'easeOut' }}
-          className="h-screen w-full bg-[#070707] text-[#F5F5F5] flex selection:bg-[#FF6A21]/30 overflow-hidden"
-        >
-          {isAuthenticated && (
-            <aside className="hidden lg:flex w-[232px] shrink-0 border-r border-[#2e2924] bg-[#161310] flex-col h-full">
-              <SidebarNav />
-            </aside>
-          )}
-
-          <div className="flex-1 min-w-0 flex flex-col h-full">
-            {isAuthenticated && (
-              <header className="shrink-0 z-50 bg-[#141210]/95 border-b border-[#2e2924]">
-                <div className="h-14 px-4 sm:px-6 flex items-center justify-between gap-4">
-                  <div className="flex items-center gap-3 min-w-0">
-                    {activeOrg && (
-                      <div className="hidden sm:block min-w-0">
-                        <ProjectSwitcher
-                          organizationId={activeOrg.organizationId}
-                          selectedProjectId={selectedProjectId}
-                          onSelectProject={id => {
-                            setSelectedProjectId(id);
-                            setDeepLinkTaskId(null);
-                            setCurrentView('project-details');
-                          }}
-                          onViewAllProjects={() => {
-                            setSelectedProjectId(null);
-                            setCurrentView('projects');
-                          }}
-                        />
-                      </div>
-                    )}
-                  </div>
-
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    {isAuthenticated && user ? (
-                      <>
-                        {activeOrg && (
-                          <button
-                            type="button"
-                            id="global-search-trigger"
-                            onClick={() => setIsSearchOpen(true)}
-                            className="flex items-center gap-2 px-2.5 py-1.5 text-xs text-[#9c948a] hover:text-[#f3ede4] hover:bg-[#1c1916] rounded-[4px] transition-colors"
-                            title={`Search (${platformKey}K)`}
-                          >
-                            <Search className="w-3.5 h-3.5" />
-                            <span className="hidden sm:inline">Search</span>
-                            <kbd className="hidden md:inline px-1 py-0.5 text-[10px] font-mono text-[#7d756c] border border-[#3a342c] rounded-[3px]">
-                              {platformKey}K
-                            </kbd>
-                          </button>
-                        )}
-                        <NotificationCenter onOpenTask={handleOpenTask} />
-                        <button
-                          type="button"
-                          id="user-avatar-btn"
-                          onClick={() => openSettings('profile')}
-                          title="Profile settings"
-                          className="w-7 h-7 rounded-[4px] bg-[#c45c26] flex items-center justify-center text-[11px] font-semibold text-white overflow-hidden"
-                        >
-                          {user.avatarUrl ? (
-                            <img
-                              src={user.avatarUrl}
-                              alt=""
-                              className="w-full h-full object-cover"
-                            />
-                          ) : (
-                            user.name.charAt(0).toUpperCase()
-                          )}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => openSettings('profile')}
-                          title="Settings"
-                          className="p-1.5 text-[#9c948a] hover:text-[#f3ede4] rounded-[4px] hover:bg-[#1c1916]"
-                        >
-                          <Settings className="w-4 h-4" />
-                        </button>
-                        <button
-                          type="button"
-                          id="mobile-menu-toggle"
-                          onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
-                          aria-label="Toggle Navigation"
-                          className="lg:hidden p-1.5 text-[#9c948a] hover:text-[#f3ede4]"
-                        >
-                          {isMobileMenuOpen ? (
-                            <X className="w-4 h-4" />
-                          ) : (
-                            <Menu className="w-4 h-4" />
-                          )}
-                        </button>
-                      </>
-                    ) : null}
-                  </div>
-                </div>
-
-                {isMobileMenuOpen && isAuthenticated && (
-                  <div className="lg:hidden border-t border-[#2e2924] bg-[#161310] max-h-[80vh] overflow-y-auto">
-                    <SidebarNav mobile />
-                  </div>
-                )}
-              </header>
-            )}
-
-            <main className="flex-1 w-full overflow-y-auto">
-              {!isAuthenticated ? (
-                authView === 'landing' ? (
+        <Routes>
+          <Route element={<PublicOnlyRoute />}>
+            <Route
+              path="/"
+              element={
+                <div className="min-h-screen w-full bg-[#070707] text-[#F5F5F5] selection:bg-[#FF6A21]/30">
                   <LandingPage
-                    onSignIn={() => setAuthView('login')}
-                    onGetStarted={() => setAuthView('register')}
-                  />
-                ) : authView === 'login' ? (
-                  <LoginPage
-                    onSwitchToRegister={() => setAuthView('register')}
-                    onBackToTaskFlow={() => setAuthView('landing')}
-                  />
-                ) : (
-                  <RegisterPage
-                    onSwitchToLogin={() => setAuthView('login')}
-                    onBackToTaskFlow={() => setAuthView('landing')}
-                  />
-                )
-              ) : currentView === 'my-work' ? (
-                <div className="px-4 sm:px-8 lg:px-10 py-8 w-full">
-                  <MyWorkView onOpenTask={handleOpenTask} />
-                </div>
-              ) : currentView === 'settings' ? (
-                <div className="px-4 sm:px-8 lg:px-10 py-8 w-full">
-                  <SettingsLayout
-                    onBackToDashboard={() => setCurrentView('dashboard')}
-                    initialTab={settingsTab}
+                    onSignIn={() => navigate('/login')}
+                    onGetStarted={() => navigate('/register')}
                   />
                 </div>
-              ) : currentView === 'projects' && activeOrg ? (
-                <div className="px-4 sm:px-8 lg:px-10 py-8 w-full">
-                  <ProjectsList
-                    organizationId={activeOrg.organizationId}
-                    organizationName={activeOrg.organizationName}
-                    onSelectProject={id => {
-                      setSelectedProjectId(id);
-                      setDeepLinkTaskId(null);
-                      setCurrentView('project-details');
-                    }}
-                  />
-                </div>
-              ) : currentView === 'project-details' && activeOrg && selectedProjectId ? (
-                <div className="px-4 sm:px-8 lg:px-10 py-8 w-full">
-                  <ProjectDetailShell
-                    organizationId={activeOrg.organizationId}
-                    projectId={selectedProjectId}
-                    initialTaskId={deepLinkTaskId}
-                    onBack={() => {
-                      setSelectedProjectId(null);
-                      setDeepLinkTaskId(null);
-                      setCurrentView('projects');
-                    }}
-                  />
-                </div>
-              ) : isAuthenticated ? (
-                <DashboardView
-                  user={user}
-                  activeOrg={activeOrg}
-                  organizations={organizations}
-                  health={health}
-                  healthLoading={healthLoading}
-                  healthError={healthError}
-                  onRefreshHealth={fetchHealth}
-                  onGoToProjects={() => setCurrentView('projects')}
-                  onGoToMyWork={() => {
-                    setDeepLinkTaskId(null);
-                    setCurrentView('my-work');
-                  }}
-                  onOpenSettings={openSettings}
-                  onGoToSearch={() => setIsSearchOpen(true)}
-                />
-              ) : (
-                <PreAuthLanding
-                  onLogin={() => setAuthView('login')}
-                  onRegister={() => setAuthView('register')}
-                />
-              )}
-            </main>
-          </div>
-
-          {isAuthenticated && activeOrg && (
-            <GlobalSearchModal
-              isOpen={isSearchOpen}
-              onClose={() => setIsSearchOpen(false)}
-              organizationId={activeOrg.organizationId}
-              onSelectTask={handleOpenTask}
-              onSelectProject={id => {
-                setSelectedProjectId(id);
-                setDeepLinkTaskId(null);
-                setCurrentView('project-details');
-              }}
-              goToDashboard={() => setCurrentView('dashboard')}
-              goToProjects={() => {
-                setSelectedProjectId(null);
-                setCurrentView('projects');
-              }}
-              goToMyWork={() => {
-                setDeepLinkTaskId(null);
-                setCurrentView('my-work');
-              }}
-              openNotifications={() => {}}
-              openSettings={openSettings}
+              }
             />
-          )}
-        </motion.div>
+            <Route
+              path="/login"
+              element={
+                <div className="min-h-screen w-full bg-[#070707] text-[#F5F5F5] selection:bg-[#FF6A21]/30">
+                  <LoginPage
+                    onSwitchToRegister={() => navigate('/register')}
+                    onBackToTaskFlow={() => navigate('/')}
+                  />
+                </div>
+              }
+            />
+            <Route
+              path="/register"
+              element={
+                <div className="min-h-screen w-full bg-[#070707] text-[#F5F5F5] selection:bg-[#FF6A21]/30">
+                  <RegisterPage
+                    onSwitchToLogin={() => navigate('/login')}
+                    onBackToTaskFlow={() => navigate('/')}
+                  />
+                </div>
+              }
+            />
+          </Route>
+
+          <Route element={<ProtectedRoute />}>
+            <Route element={<AuthenticatedLayout healthStatus={healthStatus} />}>
+              <Route
+                path="/dashboard"
+                element={
+                  <DashboardView
+                    user={user}
+                    activeOrg={activeOrg}
+                    health={health}
+                    healthError={healthError}
+                    onGoToProjects={() => navigate('/projects')}
+                    onGoToMyWork={() => navigate('/my-work')}
+                    onOpenSettings={(tab = 'profile') => navigate(`/settings/${tab}`)}
+                  />
+                }
+              />
+              <Route path="/projects" element={<ProjectsListRoute />} />
+              <Route path="/projects/:projectId" element={<ProjectDetailRoute />} />
+              <Route path="/projects/:projectId/tasks/:taskId" element={<ProjectDetailRoute />} />
+              <Route path="/my-work" element={<MyWorkRoute />} />
+              <Route path="/settings" element={<Navigate to="/settings/profile" replace />} />
+              <Route path="/settings/:tab" element={<SettingsRoute />} />
+            </Route>
+          </Route>
+
+          <Route path="*" element={<NotFoundPage />} />
+        </Routes>
       )}
     </>
   );
@@ -526,15 +609,11 @@ const MainApp: React.FC = () => {
 interface DashboardViewProps {
   user: { name: string; avatarUrl?: string | null } | null;
   activeOrg: { organizationId: string; organizationName: string; role: string } | null;
-  organizations: { organizationId: string; organizationName: string; role: string }[];
   health: HealthCheckData | null;
-  healthLoading: boolean;
   healthError: string | null;
-  onRefreshHealth: () => void;
   onGoToProjects: () => void;
   onGoToMyWork: () => void;
   onOpenSettings: (tab?: SettingsTab) => void;
-  onGoToSearch: () => void;
 }
 
 const DashboardView: React.FC<DashboardViewProps> = ({
@@ -562,7 +641,11 @@ const DashboardView: React.FC<DashboardViewProps> = ({
   }
 
   React.useEffect(() => {
-    if (!activeOrg) return;
+    if (!activeOrg) {
+      setLoadingData(false);
+      return;
+    }
+    let cancelled = false;
     const loadData = async () => {
       setLoadingData(true);
       try {
@@ -577,15 +660,20 @@ const DashboardView: React.FC<DashboardViewProps> = ({
             .then(data => ({ success: true, data }))
             .catch(() => ({ success: false, data: null })),
         ]);
-        if (projRes.success) setProjects(projRes.data);
-        if (workRes.success) setMyWork(workRes.data);
+        if (!cancelled) {
+          if (projRes.success) setProjects(projRes.data);
+          if (workRes.success) setMyWork(workRes.data);
+        }
       } catch (error) {
         console.error('Failed to load dashboard data', error);
       } finally {
-        setLoadingData(false);
+        if (!cancelled) setLoadingData(false);
       }
     };
     loadData();
+    return () => {
+      cancelled = true;
+    };
   }, [activeOrg]);
 
   const containerVariants: any = {
@@ -739,43 +827,10 @@ const DashboardView: React.FC<DashboardViewProps> = ({
   );
 };
 
-interface PreAuthLandingProps {
-  onLogin: () => void;
-  onRegister: () => void;
-}
-
-const PreAuthLanding: React.FC<PreAuthLandingProps> = ({ onLogin, onRegister }) => (
-  <div className="px-4 sm:px-8 py-20 max-w-[720px]">
-    <p className="tf-kicker mb-4">Project operations</p>
-    <h1 className="tf-page-title mb-4">Ship work with a clear operating picture.</h1>
-    <p className="text-[#9c948a] leading-relaxed mb-8">
-      Dependency graphs, delivery analysis, and collaboration in one workspace.
-    </p>
-    <div className="flex flex-wrap gap-2">
-      <button
-        type="button"
-        id="landing-cta-login"
-        onClick={onLogin}
-        className="px-5 py-2.5 rounded-[4px] bg-[#c45c26] text-white text-sm font-semibold"
-      >
-        Sign in
-      </button>
-      <button
-        type="button"
-        id="landing-cta-register"
-        onClick={onRegister}
-        className="px-5 py-2.5 rounded-[4px] border border-[#3a342c] text-sm"
-      >
-        Create account
-      </button>
-    </div>
-  </div>
-);
-
 export const App: React.FC = () => (
   <ErrorBoundary>
     <AuthProvider>
-      <MainApp />
+      <AppRoutes />
     </AuthProvider>
   </ErrorBoundary>
 );
