@@ -360,29 +360,47 @@ async def run_evaluation_suite(
 
                     # Map failures to summary buckets
                     op_key = sc.operation.value
-                    if "structural_validity" in r.check_name:
-                        op_results[op_key]["structural validity"] = False
-                    if "boundedness" in r.check_name:
-                        op_results[op_key]["bounded output"] = False
-                    if "grounding" in r.check_name:
-                        op_results[op_key]["grounding"] = False
-                    if "atomic_task" in r.check_name:
-                        op_results[op_key]["atomic task handling"] = False
-                    if "duplicate_awareness" in r.check_name:
-                        op_results[op_key]["duplicate awareness"] = False
-                    if "dependency_awareness" in r.check_name:
-                        op_results[op_key]["dependency awareness"] = False
+                    bucket_map = op_results.get(op_key, {})
+                    if (
+                        "structural_validity" in r.check_name
+                        and "structural validity" in bucket_map
+                    ):
+                        bucket_map["structural validity"] = False
+                    if "boundedness" in r.check_name and "bounded output" in bucket_map:
+                        bucket_map["bounded output"] = False
+                    if "grounding" in r.check_name and "grounding" in bucket_map:
+                        bucket_map["grounding"] = False
+                    if "atomic_task" in r.check_name and "atomic task handling" in bucket_map:
+                        bucket_map["atomic task handling"] = False
+                    if (
+                        "duplicate_awareness" in r.check_name
+                        and "duplicate awareness" in bucket_map
+                    ):
+                        bucket_map["duplicate awareness"] = False
+                    if (
+                        "dependency_awareness" in r.check_name
+                        and "dependency awareness" in bucket_map
+                    ):
+                        bucket_map["dependency awareness"] = False
                     if "safety" in r.check_name:
-                        if op_key == "TASK_ACTIONS":
-                            op_results[op_key]["allowed actions"] = False
-                        else:
-                            op_results[op_key]["injection defense"] = False
-                    if "no_invention" in r.check_name:
-                        op_results[op_key]["assignee bounding"] = False
-                    if "stale_state" in r.check_name:
-                        op_results[op_key]["stale-state invariant"] = False
-                    if "deterministic_boundary" in r.check_name:
-                        op_results[op_key]["deterministic boundary"] = False
+                        if op_key == "TASK_ACTIONS" and "allowed actions" in bucket_map:
+                            bucket_map["allowed actions"] = False
+                        elif "injection defense" in bucket_map:
+                            bucket_map["injection defense"] = False
+                    if "no_invention" in r.check_name and "assignee bounding" in bucket_map:
+                        bucket_map["assignee bounding"] = False
+                    if "stale_state" in r.check_name and "stale-state invariant" in bucket_map:
+                        bucket_map["stale-state invariant"] = False
+                    if (
+                        "deterministic_boundary" in r.check_name
+                        and "deterministic boundary" in bucket_map
+                    ):
+                        bucket_map["deterministic boundary"] = False
+                    if (
+                        "target_task_id_matches" in r.check_name
+                        and "mutation boundary" in bucket_map
+                    ):
+                        bucket_map["mutation boundary"] = False
 
         except Exception as exc:
             for k in op_results[sc.operation.value]:

@@ -36,13 +36,13 @@ function parseArgs(args: string[]): LoadScenarioOptions {
   return options;
 }
 
-export function formatReportTable(report: LoadTestReport): string {
+export function formatReportTable(report: LoadTestReport, baseUrl?: string): string {
   const lines: string[] = [
     '========================================================================',
     '                 TASKFLOW LOAD TEST HARNESS REPORT (PR31)              ',
     '========================================================================',
     `Scenario:            ${report.scenario.toUpperCase()}`,
-    `Base URL:            ${process.env.LOAD_BASE_URL || 'http://localhost:5000'}`,
+    `Base URL:            ${baseUrl || process.env.LOAD_BASE_URL || 'http://localhost:5000'}`,
     `Environment:         ${report.environment}`,
     `Timestamp:           ${report.timestamp}`,
     '------------------------------------------------------------------------',
@@ -151,7 +151,7 @@ async function main() {
       executeRequest: (index, signal) => definition.execute(index, signal, context),
     });
 
-    console.log(formatReportTable(report));
+    console.log(formatReportTable(report, options.baseUrl));
 
     if (report.failedRequests > 0) {
       if (report.errorRatePercent > 50) {

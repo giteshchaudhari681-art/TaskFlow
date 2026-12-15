@@ -68,27 +68,28 @@ async def analyze_context(
     if not request.request_id and x_request_id:
         request.request_id = x_request_id
 
-    # Verify internal service token if configured
-    if settings.ai_service_token:
-        if not x_taskflow_service_token or not hmac.compare_digest(
-            x_taskflow_service_token, settings.ai_service_token
-        ):
-            return JSONResponse(
-                status_code=status.HTTP_401_UNAUTHORIZED,
-                content=ErrorResponse(
-                    success=False,
-                    error=ErrorDetail(
-                        code="UNAUTHORIZED_SERVICE",
-                        message="Missing or invalid internal service token.",
-                        request_id=request.request_id,
-                    ),
-                ).model_dump(),
-            )
+    # Verify internal service token (fail closed if token is missing/unset)
+    if (
+        not settings.ai_service_token
+        or not x_taskflow_service_token
+        or not hmac.compare_digest(x_taskflow_service_token, settings.ai_service_token)
+    ):
+        return JSONResponse(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            content=ErrorResponse(
+                success=False,
+                error=ErrorDetail(
+                    code="UNAUTHORIZED_SERVICE",
+                    message="Missing or invalid internal service token.",
+                    request_id=request.request_id,
+                ),
+            ).model_dump(),
+        )
 
     try:
         return await service.analyze(request)
     except AIProviderConfigurationError as exc:
-        if settings.app_env != "development":
+        if settings.app_env.strip().lower() != "development":
             logger.warning("AI provider configuration error: %s", str(exc))
             return JSONResponse(
                 status_code=status.HTTP_503_SERVICE_UNAVAILABLE,

@@ -33,6 +33,7 @@ export const createTaskSchema = z.object({
     .max(1000, { message: 'Estimate hours cannot exceed 1000' })
     .nullable()
     .optional(),
+  milestoneId: z.string().uuid({ message: 'Invalid milestone ID' }).nullable().optional(),
 });
 
 export type CreateTaskInput = z.infer<typeof createTaskSchema>;
