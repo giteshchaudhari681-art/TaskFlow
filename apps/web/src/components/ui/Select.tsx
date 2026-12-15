@@ -20,6 +20,9 @@ export const Select: React.FC<SelectProps> = ({
   maxHeight = 'max-h-60',
   className,
   children,
+  disabled,
+  onClick,
+  required: _required,
   ...props
 }) => {
   const [isOpen, setIsOpen] = useState(false);
@@ -50,8 +53,14 @@ export const Select: React.FC<SelectProps> = ({
   return (
     <div ref={containerRef} className="relative inline-block min-w-0" style={{ width: 'auto' }}>
       <div
-        className={`flex items-center justify-between cursor-pointer select-none appearance-none ${className || ''}`}
-        onClick={() => setIsOpen(!isOpen)}
+        className={`flex items-center justify-between select-none appearance-none ${disabled ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'} ${className || ''}`}
+        onClick={e => {
+          onClick?.(e as unknown as React.MouseEvent<HTMLSelectElement>);
+          if (!disabled) {
+            setIsOpen(!isOpen);
+          }
+        }}
+        aria-disabled={disabled}
         style={{ width: '100%' }}
       >
         <span className="truncate block flex-1">{selectedOption?.label}</span>
@@ -93,7 +102,13 @@ export const Select: React.FC<SelectProps> = ({
         )}
       </AnimatePresence>
 
-      <select value={value} onChange={onChange as any} className="hidden" {...props}>
+      <select
+        value={value}
+        onChange={onChange as any}
+        disabled={disabled}
+        className="hidden"
+        {...props}
+      >
         {children}
       </select>
     </div>

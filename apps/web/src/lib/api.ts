@@ -73,6 +73,11 @@ export const setAccessToken = (token: string | null) => {
 
 export const getAccessToken = () => accessToken;
 
+let onSessionExpiredCallback: (() => void) | null = null;
+export const registerSessionExpiredHandler = (cb: (() => void) | null) => {
+ onSessionExpiredCallback = cb;
+};
+
 /**
  * Single-flight refresh mechanism to prevent duplicate concurrent refresh calls.
  */
@@ -90,6 +95,10 @@ const refreshAccessToken = async (): Promise<string | null> => {
 
    if (!response.ok) {
     setAccessToken(null);
+    if (response.status === 401 || response.status === 403) {
+     localStorage.removeItem('auth_present');
+     onSessionExpiredCallback?.();
+    }
     return null;
    }
 
@@ -160,25 +169,35 @@ export const apiFetch = async <T>(
   }
  }
 
+ if (response.status === 204) {
+  return { success: true, data: undefined as unknown as T };
+ }
+
  let payload: any;
  const contentType = response.headers.get('content-type');
  if (contentType && contentType.includes('application/json')) {
   payload = await response.json();
  } else {
   const text = await response.text();
-  const errMessage = response.status === 502 || text.includes('502')
-   ? 'Service temporarily unavailable (502 Bad Gateway). Please try again shortly.'
-   : `Unexpected API response format (${response.status})`;
+  const isRateLimited = response.status === 429;
+  const isGateway = response.status === 502 || response.status === 503 || response.status === 504 || text.includes('502');
+  const errMessage = isRateLimited
+   ? 'Too many requests. Please wait a moment and try again.'
+   : isGateway
+     ? `Service temporarily unavailable (${response.status || 502}). Please try again shortly.`
+     : `Unexpected API response format (${response.status})`;
   const err = new Error(errMessage);
-  (err as any).code = 'BAD_GATEWAY';
+  (err as any).code = isRateLimited ? 'RATE_LIMIT_EXCEEDED' : isGateway ? 'BAD_GATEWAY' : 'UNEXPECTED_RESPONSE';
+  (err as any).status = response.status;
   throw err;
  }
 
  if (!response.ok || !payload.success) {
   const errorPayload = payload as ApiErrorResponse;
   const err = new Error(errorPayload.error?.message || 'Request failed');
-  (err as unknown as { code: string; details?: unknown }).code =
+  (err as unknown as { code: string; status: number; details?: unknown }).code =
    errorPayload.error?.code || 'API_ERROR';
+  (err as unknown as { status: number }).status = response.status;
   (err as unknown as { details?: unknown }).details = errorPayload.error?.details;
   throw err;
  }
@@ -453,6 +472,7 @@ export const taskApi = {
   if (filters?.status) params.set('status', filters.status);
   if (filters?.priority) params.set('priority', filters.priority);
   if (filters?.assigneeId) params.set('assigneeId', filters.assigneeId);
+  if (filters?.milestoneId) params.set('milestoneId', filters.milestoneId);
   if (filters?.search) params.set('search', filters.search);
   if (filters?.archived !== undefined) params.set('archived', String(filters.archived));
   if (filters?.labelIds && filters.labelIds.length > 0) {

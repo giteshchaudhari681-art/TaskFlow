@@ -88,6 +88,10 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
     initialSelectedTaskId || null
   );
 
+  useEffect(() => {
+    setSelectedTaskId(initialSelectedTaskId || null);
+  }, [initialSelectedTaskId]);
+
   const fetchTasks = useCallback(async () => {
     setLoading(true);
     setError(null);

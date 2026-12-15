@@ -87,7 +87,7 @@ export const TaskDetailDrawer: React.FC<TaskDetailDrawerProps> = ({
       loadTask();
       loadLabels();
     }
-  }, [isOpen, taskId]);
+  }, [isOpen, taskId, organizationId, projectId]);
 
   const loadLabels = async () => {
     try {
