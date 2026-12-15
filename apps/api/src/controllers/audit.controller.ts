@@ -1,9 +1,9 @@
-import { Request, Response } from 'express';
+import { Request, Response, NextFunction } from 'express';
 import { auditEventsQuerySchema } from '@taskflow/validation';
 import { auditService } from '../services/audit.service.js';
 import { sendSuccess, sendError } from '../utils/response.js';
 
-export const getAuditEvents = async (req: Request, res: Response) => {
+export const getAuditEvents = async (req: Request, res: Response, next: NextFunction) => {
   if (!req.user) {
     return sendError(res, 'UNAUTHORIZED', 'Authentication required', 401);
   }
@@ -37,6 +37,6 @@ export const getAuditEvents = async (req: Request, res: Response) => {
     if (err.statusCode && err.code) {
       return sendError(res, err.code, err.message, err.statusCode);
     }
-    throw err;
+    return next(err);
   }
 };

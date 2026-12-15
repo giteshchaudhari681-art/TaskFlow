@@ -12,6 +12,7 @@ import { taskRepository } from '../repositories/task.repository.js';
 import { projectRepository } from '../repositories/project.repository.js';
 import { organizationRepository } from '../repositories/organization.repository.js';
 import { activityRepository } from '../repositories/activity.repository.js';
+import { milestoneRepository } from '../repositories/milestone.repository.js';
 import { auditService } from './audit.service.js';
 import { notificationService } from './notification.service.js';
 import { entitlementService } from './entitlement.service.js';
@@ -108,6 +109,7 @@ export class TaskService {
       assigneeId?: string | null;
       dueDate?: string | null;
       estimateHours?: number | null;
+      milestoneId?: string | null;
     }
   ) {
     const { rank } = await this.getActorProjectPermissions(organizationId, projectId, actorUserId);
@@ -121,6 +123,13 @@ export class TaskService {
     }
 
     await this.validateAssignee(projectId, data.assigneeId);
+
+    if (data.milestoneId) {
+      const milestone = await milestoneRepository.findById(data.milestoneId, projectId);
+      if (!milestone) {
+        throw new AppError('MILESTONE_NOT_FOUND', 'Milestone not found in this project', 404);
+      }
+    }
 
     // Entitlement enforcement: Verify organization active task limit if task is active
     if (data.status !== TaskStatus.CANCELLED) {
@@ -143,6 +152,7 @@ export class TaskService {
         assigneeId: data.assigneeId,
         dueDate: data.dueDate ? new Date(data.dueDate) : null,
         estimateHours: data.estimateHours,
+        milestoneId: data.milestoneId,
       },
       actorUserId,
       organizationId,
@@ -320,6 +330,13 @@ export class TaskService {
       await this.validateAssignee(projectId, data.assigneeId);
     }
 
+    if (data.milestoneId) {
+      const milestone = await milestoneRepository.findById(data.milestoneId, projectId);
+      if (!milestone) {
+        throw new AppError('MILESTONE_NOT_FOUND', 'Milestone not found in this project', 404);
+      }
+    }
+
     const updated = await taskRepository.update(taskId, projectId, {
       title: data.title,
       description: data.description,
@@ -360,7 +377,7 @@ export class TaskService {
         taskTitle: task.title,
         fromStatus: task.status,
         toStatus: data.status,
-        assigneeId: task.assigneeId,
+        assigneeId: updated.assigneeId,
         actorId: actorUserId,
       });
     }

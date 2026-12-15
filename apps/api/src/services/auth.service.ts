@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import { RegisterInput, LoginInput } from '@taskflow/validation';
 import { AuthUser, AuthResponseData, CurrentUserResponse, UserRole } from '@taskflow/shared';
 import { userRepository } from '../repositories/user.repository.js';
@@ -41,7 +42,7 @@ export class AuthService {
         .replace(/[^a-z0-9]/g, '-')
         .replace(/-+/g, '-')
         .replace(/^-|-$/g, '') || 'workspace';
-    const uniqueSlug = `${baseSlug}-${Math.random().toString(36).substring(2, 6)}`;
+    const uniqueSlug = `${baseSlug}-${crypto.randomBytes(4).toString('hex')}`;
 
     const passwordHash = await hashPassword(input.password);
 
@@ -215,66 +216,72 @@ export class AuthService {
       Date.now() + env.REFRESH_TOKEN_EXPIRES_DAYS * 24 * 60 * 60 * 1000
     );
 
-    const result = await prisma.$transaction(async (tx: Prisma.TransactionClient) => {
-      const rows = await tx.$queryRaw<
-        Array<{ id: string; revokedAt: Date | null; userId: string; expiresAt: Date }>
-      >`
-        SELECT id, "revokedAt", "userId", "expiresAt"
-        FROM sessions
-        WHERE "refreshTokenHash" = ${tokenHash}
-        FOR UPDATE
-      `;
-      const s = rows[0];
+    const result = await prisma.$transaction(
+      async (tx: Prisma.TransactionClient) => {
+        const rows = await tx.$queryRaw<
+          Array<{ id: string; revokedAt: Date | null; userId: string; expiresAt: Date }>
+        >`
+          SELECT id, "revokedAt", "userId", "expiresAt"
+          FROM sessions
+          WHERE "refreshTokenHash" = ${tokenHash}
+          FOR UPDATE
+        `;
+        const s = rows[0];
 
-      if (!s) {
-        return { notFound: true as const };
-      }
+        if (!s) {
+          return { notFound: true as const };
+        }
 
-      // Reuse detection: token has already been revoked
-      if (s.revokedAt) {
-        await tx.session.updateMany({
-          where: { userId: s.userId, revokedAt: null },
-          data: { revokedAt: new Date() },
-        });
-        return { isReuse: true as const, userId: s.userId, sessionId: s.id };
-      }
+        // Reuse detection: token has already been revoked
+        if (s.revokedAt) {
+          await tx.session.updateMany({
+            where: { userId: s.userId, revokedAt: null },
+            data: { revokedAt: new Date() },
+          });
+          return { isReuse: true as const, userId: s.userId, sessionId: s.id };
+        }
 
-      // Expiration check
-      if (s.expiresAt.getTime() < Date.now()) {
+        // Expiration check
+        if (s.expiresAt.getTime() < Date.now()) {
+          await tx.session.update({
+            where: { id: s.id },
+            data: { revokedAt: new Date() },
+          });
+          return { isExpired: true as const };
+        }
+
+        // 1. Revoke the old session
         await tx.session.update({
           where: { id: s.id },
           data: { revokedAt: new Date() },
         });
-        return { isExpired: true as const };
+
+        // 2. Generate replacement session
+        await tx.session.create({
+          data: {
+            userId: s.userId,
+            refreshTokenHash: newRefreshTokenHash,
+            expiresAt: newExpiresAt,
+            rotatedFromSessionId: s.id,
+            userAgent: meta?.userAgent,
+            ipAddress: meta?.ipAddress,
+          },
+        });
+
+        const user = await tx.user.findUnique({
+          where: { id: s.userId },
+        });
+        if (!user) {
+          return { notFound: true as const };
+        }
+
+        return { session: { ...s, user } };
+      },
+      {
+        maxWait: 10_000,
+        timeout: 30_000,
       }
-
-      // 1. Revoke the old session
-      await tx.session.update({
-        where: { id: s.id },
-        data: { revokedAt: new Date() },
-      });
-
-      // 2. Generate replacement session
-      await tx.session.create({
-        data: {
-          userId: s.userId,
-          refreshTokenHash: newRefreshTokenHash,
-          expiresAt: newExpiresAt,
-          rotatedFromSessionId: s.id,
-          userAgent: meta?.userAgent,
-          ipAddress: meta?.ipAddress,
-        },
-      });
-
-      const user = await tx.user.findUnique({
-        where: { id: s.userId },
-      });
-      if (!user) {
-        return { notFound: true as const };
-      }
-
-      return { session: { ...s, user } };
-    });
+    );
 
     if ('notFound' in result) {
       const err = new Error('Invalid or expired refresh session');

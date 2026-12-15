@@ -8,7 +8,7 @@ export const authRoutes = Router();
 // Public authentication endpoints
 authRoutes.post('/register', authLimiter, authController.register);
 authRoutes.post('/login', authLimiter, authController.login);
-authRoutes.post('/refresh', authController.refresh);
+authRoutes.post('/refresh', authLimiter, authController.refresh);
 authRoutes.post('/logout', authController.logout);
 
 // Protected session context endpoint

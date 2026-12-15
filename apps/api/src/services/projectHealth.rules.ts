@@ -47,6 +47,7 @@ export function calculateCanonicalCompletion(
 /**
  * Evaluates Project Health deterministically from live project signals.
  */
+
 export function evaluateProjectHealth(
   signals: ProjectHealthSignals,
   totalTasksCount: number,

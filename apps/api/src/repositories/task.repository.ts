@@ -2,6 +2,7 @@ import { TaskStatus, TaskPriority, Prisma } from '@prisma/client';
 import { BaseRepository } from './base.repository.js';
 import { EntitlementLimitError } from '../entitlements/errors.js';
 import { LimitKey } from '@taskflow/shared';
+import { AppError } from '../middleware/errorHandler.js';
 
 export class TaskRepository extends BaseRepository {
   /**
@@ -19,97 +20,105 @@ export class TaskRepository extends BaseRepository {
       assigneeId?: string | null;
       dueDate?: Date | null;
       estimateHours?: number | null;
+      milestoneId?: string | null;
     },
     reporterUserId: string,
     organizationId?: string,
     maxAllowedActiveTasks?: number
   ) {
-    return this.db.$transaction(async tx => {
-      // If active task limit is enforced, lock organization and check count atomically
-      if (
-        maxAllowedActiveTasks !== undefined &&
-        organizationId &&
-        data.status !== TaskStatus.CANCELLED
-      ) {
-        const orgRows = await tx.$queryRaw<Array<{ id: string }>>`
+    return this.db.$transaction(
+      async tx => {
+        // If active task limit is enforced, lock organization and check count atomically
+        if (
+          maxAllowedActiveTasks !== undefined &&
+          organizationId &&
+          data.status !== TaskStatus.CANCELLED
+        ) {
+          const orgRows = await tx.$queryRaw<Array<{ id: string }>>`
           SELECT id FROM organizations WHERE id = ${organizationId}::uuid FOR UPDATE;
         `;
-        if (orgRows && orgRows.length > 0) {
-          const activeCount = await tx.task.count({
-            where: {
-              project: { organizationId },
-              archivedAt: null,
-              status: { notIn: [TaskStatus.CANCELLED] },
-            },
-          });
-          if (activeCount >= maxAllowedActiveTasks) {
-            throw new EntitlementLimitError(
-              `Organization active task limit reached (${activeCount}/${maxAllowedActiveTasks}). Upgrade your plan to create more tasks.`,
-              {
-                feature: LimitKey.MAX_ACTIVE_TASKS,
-                limit: maxAllowedActiveTasks,
-                current: activeCount,
-                remaining: 0,
-              }
-            );
+          if (orgRows && orgRows.length > 0) {
+            const activeCount = await tx.task.count({
+              where: {
+                project: { organizationId },
+                archivedAt: null,
+                status: { notIn: [TaskStatus.CANCELLED] },
+              },
+            });
+            if (activeCount >= maxAllowedActiveTasks) {
+              throw new EntitlementLimitError(
+                `Organization active task limit reached (${activeCount}/${maxAllowedActiveTasks}). Upgrade your plan to create more tasks.`,
+                {
+                  feature: LimitKey.MAX_ACTIVE_TASKS,
+                  limit: maxAllowedActiveTasks,
+                  current: activeCount,
+                  remaining: 0,
+                }
+              );
+            }
           }
         }
-      }
 
-      // 1. Lock the project row for update to serialize task creation within this project
-      const projectRows = await tx.$queryRaw<Array<{ id: string; key: string }>>`
+        // 1. Lock the project row for update to serialize task creation within this project
+        const projectRows = await tx.$queryRaw<Array<{ id: string; key: string }>>`
         SELECT id, key FROM projects WHERE id = ${projectId}::uuid FOR UPDATE
       `;
-      const project = projectRows[0];
-      if (!project) {
-        throw new Error('PROJECT_NOT_FOUND');
-      }
+        const project = projectRows[0];
+        if (!project) {
+          throw new AppError('PROJECT_NOT_FOUND', 'Project not found', 404);
+        }
 
-      // 2. Query the next sequential task number
-      const maxRows = await tx.$queryRaw<Array<{ nextNumber: number | bigint }>>`
+        // 2. Query the next sequential task number
+        const maxRows = await tx.$queryRaw<Array<{ nextNumber: number | bigint }>>`
         SELECT COALESCE(MAX("taskNumber"), 0) + 1 AS "nextNumber"
         FROM tasks
         WHERE "projectId" = ${projectId}::uuid
       `;
-      const taskNumber = Number(maxRows[0]?.nextNumber ?? 1);
-      const issueKey = `${project.key}-${taskNumber}`;
+        const taskNumber = Number(maxRows[0]?.nextNumber ?? 1);
+        const issueKey = `${project.key}-${taskNumber}`;
 
-      // 3. Create the task with monotonic issueKey and taskNumber
-      const task = await tx.task.create({
-        data: {
-          taskNumber,
-          issueKey,
-          projectId,
-          title: data.title,
-          description: data.description ?? null,
-          status: data.status ?? TaskStatus.TODO,
-          priority: data.priority ?? TaskPriority.MEDIUM,
-          assigneeId: data.assigneeId ?? null,
-          reporterId: reporterUserId,
-          dueDate: data.dueDate ?? null,
-          estimateHours: data.estimateHours ?? null,
-          completedAt: data.status === TaskStatus.DONE ? new Date() : null,
-        },
-        include: {
-          assignee: {
-            select: { id: true, name: true, email: true, avatarUrl: true },
+        // 3. Create the task with monotonic issueKey and taskNumber
+        const task = await tx.task.create({
+          data: {
+            taskNumber,
+            issueKey,
+            projectId,
+            title: data.title,
+            description: data.description ?? null,
+            status: data.status ?? TaskStatus.TODO,
+            priority: data.priority ?? TaskPriority.MEDIUM,
+            assigneeId: data.assigneeId ?? null,
+            reporterId: reporterUserId,
+            dueDate: data.dueDate ?? null,
+            estimateHours: data.estimateHours ?? null,
+            milestoneId: data.milestoneId ?? null,
+            completedAt: data.status === TaskStatus.DONE ? new Date() : null,
           },
-          reporter: {
-            select: { id: true, name: true, email: true, avatarUrl: true },
-          },
-          subtasks: {
-            orderBy: [{ order: 'asc' }, { createdAt: 'asc' }],
-            include: {
-              assignee: {
-                select: { id: true, name: true, email: true, avatarUrl: true },
+          include: {
+            assignee: {
+              select: { id: true, name: true, email: true, avatarUrl: true },
+            },
+            reporter: {
+              select: { id: true, name: true, email: true, avatarUrl: true },
+            },
+            subtasks: {
+              orderBy: [{ order: 'asc' }, { createdAt: 'asc' }],
+              include: {
+                assignee: {
+                  select: { id: true, name: true, email: true, avatarUrl: true },
+                },
               },
             },
           },
-        },
-      });
+        });
 
-      return task;
-    });
+        return task;
+      },
+      {
+        maxWait: 10_000,
+        timeout: 30_000,
+      }
+    );
   }
 
   async findById(id: string, projectId: string) {

@@ -140,44 +140,50 @@ export class OrganizationRepository extends BaseRepository {
     maxAllowedMembers?: number
   ) {
     if (maxAllowedMembers !== undefined) {
-      return this.db.$transaction(async tx => {
-        const orgRows = await tx.$queryRaw<Array<{ id: string }>>`
+      return this.db.$transaction(
+        async tx => {
+          const orgRows = await tx.$queryRaw<Array<{ id: string }>>`
           SELECT id FROM organizations WHERE id = ${organizationId}::uuid FOR UPDATE;
         `;
-        if (orgRows && orgRows.length > 0) {
-          const count = await tx.organizationMember.count({
-            where: { organizationId },
-          });
-          if (count >= maxAllowedMembers) {
-            throw new EntitlementLimitError(
-              `Organization member limit reached (${count}/${maxAllowedMembers}). Upgrade your plan to add more members.`,
-              {
-                feature: LimitKey.MAX_MEMBERS,
-                limit: maxAllowedMembers,
-                current: count,
-                remaining: 0,
-              }
-            );
+          if (orgRows && orgRows.length > 0) {
+            const count = await tx.organizationMember.count({
+              where: { organizationId },
+            });
+            if (count >= maxAllowedMembers) {
+              throw new EntitlementLimitError(
+                `Organization member limit reached (${count}/${maxAllowedMembers}). Upgrade your plan to add more members.`,
+                {
+                  feature: LimitKey.MAX_MEMBERS,
+                  limit: maxAllowedMembers,
+                  current: count,
+                  remaining: 0,
+                }
+              );
+            }
           }
-        }
-        return tx.organizationMember.create({
-          data: {
-            organizationId,
-            userId,
-            role,
-          },
-          include: {
-            user: {
-              select: {
-                id: true,
-                name: true,
-                email: true,
-                avatarUrl: true,
+          return tx.organizationMember.create({
+            data: {
+              organizationId,
+              userId,
+              role,
+            },
+            include: {
+              user: {
+                select: {
+                  id: true,
+                  name: true,
+                  email: true,
+                  avatarUrl: true,
+                },
               },
             },
-          },
-        });
-      });
+          });
+        },
+        {
+          maxWait: 10_000,
+          timeout: 30_000,
+        }
+      );
     }
 
     return this.db.organizationMember.create({

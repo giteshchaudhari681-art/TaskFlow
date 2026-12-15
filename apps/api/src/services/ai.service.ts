@@ -50,6 +50,7 @@ export class AIService {
   /**
    * Authorizes caller, aggregates project or task context, and dispatches to Python AI service.
    */
+
   async analyzeProject(
     organizationId: string,
     projectId: string,

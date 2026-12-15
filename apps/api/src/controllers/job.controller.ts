@@ -1,8 +1,8 @@
-import { Request, Response } from 'express';
+import { Request, Response, NextFunction } from 'express';
 import { jobService } from '../services/job.service.js';
 import { sendSuccess, sendError } from '../utils/response.js';
 
-export const getJobSummary = async (req: Request, res: Response) => {
+export const getJobSummary = async (req: Request, res: Response, next: NextFunction) => {
   if (!req.user) {
     return sendError(res, 'UNAUTHORIZED', 'Authentication required', 401);
   }
@@ -25,6 +25,6 @@ export const getJobSummary = async (req: Request, res: Response) => {
         error.statusCode
       );
     }
-    throw err;
+    return next(err);
   }
 };
