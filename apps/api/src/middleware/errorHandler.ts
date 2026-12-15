@@ -17,6 +17,26 @@ export class AppError extends Error {
   }
 }
 
+interface ZodIssueLike {
+  path: Array<string | number>;
+  message: string;
+  code: string;
+}
+
+export const extractZodIssues = (err: unknown): ZodIssueLike[] | null => {
+  if (err instanceof ZodError) {
+    return err.issues as ZodIssueLike[];
+  }
+  if (!err || typeof err !== 'object') return null;
+  const candidate = err as { name?: unknown; issues?: unknown; errors?: unknown };
+  if (candidate.name !== 'ZodError') return null;
+  if (Array.isArray(candidate.issues)) return candidate.issues as ZodIssueLike[];
+  if (Array.isArray(candidate.errors)) return candidate.errors as ZodIssueLike[];
+  return null;
+};
+
+export const isZodError = (err: unknown): boolean => extractZodIssues(err) !== null;
+
 /**
  * Detects Prisma and PostgreSQL infrastructure connection/pool failures.
  */
@@ -72,10 +92,13 @@ export const errorHandler = (
     return sendError(res, err.code, err.message, err.statusCode, err.details, meta);
   }
 
-  // Handle Zod validation errors (expected 400 operational error, filtered from Sentry)
-  if (err instanceof ZodError) {
-    const issues = err.issues.map(issue => ({
-      field: issue.path.join('.'),
+  // Handle Zod validation errors (expected 400 operational error, filtered from Sentry).
+  // Use structural detection so ZodError instances from sibling workspace packages (e.g. @taskflow/validation)
+  // are still recognized even when multiple zod package copies exist.
+  const zodIssues = extractZodIssues(err);
+  if (zodIssues) {
+    const issues = zodIssues.map(issue => ({
+      field: Array.isArray(issue.path) ? issue.path.join('.') : '',
       message: issue.message,
       code: issue.code,
     }));
