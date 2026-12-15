@@ -12,8 +12,8 @@ import {
   PauseCircle,
   Archive,
 } from 'lucide-react';
-import { ProjectListItem, ProjectStatus } from '@taskflow/shared';
-import { projectApi } from '../../lib/api';
+import { ProjectStatus } from '@taskflow/shared';
+import { useProjectsQuery } from '../../hooks/queries/useProjects';
 import { CreateProjectModal } from './CreateProjectModal';
 import { Button } from '../ui/Button';
 import { Input } from '../ui/Input';
@@ -112,46 +112,33 @@ export const ProjectsList: React.FC<ProjectsListProps> = ({
   organizationName,
   onSelectProject,
 }) => {
-  const [projects, setProjects] = useState<ProjectListItem[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
   const [searchQuery, setSearchQuery] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [createModalOpen, setCreateModalOpen] = useState(false);
 
-  const fetchProjects = async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const data = await projectApi.listProjects(organizationId, {
-        status: statusFilter !== 'ALL' ? statusFilter : undefined,
-        search: searchQuery.trim() || undefined,
-      });
-      setProjects(data);
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Failed to load projects';
-      setError(msg);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const searchMountedRef = React.useRef(false);
-
   useEffect(() => {
-    fetchProjects();
-  }, [organizationId, statusFilter]);
-
-  useEffect(() => {
-    if (!searchMountedRef.current) {
-      searchMountedRef.current = true;
-      return;
-    }
     const timer = setTimeout(() => {
-      fetchProjects();
+      setDebouncedSearch(searchQuery);
     }, 250);
     return () => clearTimeout(timer);
   }, [searchQuery]);
+
+  const {
+    data: projects = [],
+    isLoading: loading,
+    error: queryError,
+  } = useProjectsQuery(organizationId, {
+    status: statusFilter,
+    search: debouncedSearch,
+  });
+
+  const error =
+    queryError instanceof Error
+      ? queryError.message
+      : queryError
+        ? 'Failed to load projects'
+        : null;
 
   return (
     <div className="space-y-6">
@@ -304,7 +291,6 @@ export const ProjectsList: React.FC<ProjectsListProps> = ({
         isOpen={createModalOpen}
         onClose={() => setCreateModalOpen(false)}
         onSuccess={newProjectId => {
-          fetchProjects();
           onSelectProject(newProjectId);
         }}
       />

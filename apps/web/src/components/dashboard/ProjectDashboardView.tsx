@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React from 'react';
 import {
   CheckCircle2,
   Clock,
@@ -14,14 +14,13 @@ import {
   Sparkles,
 } from 'lucide-react';
 import {
-  ProjectDashboardResponse,
   ProjectHealthState,
   RiskSeverity,
   TaskStatus,
   TaskPriority,
   MilestoneHealth,
 } from '@taskflow/shared';
-import { projectApi } from '../../lib/api';
+import { useProjectDashboardQuery } from '../../hooks/queries/useProjects';
 import { AIProjectIntelligence } from './AIProjectIntelligence';
 import { useCardTilt } from '../../hooks/useCardTilt';
 import { motion } from 'framer-motion';
@@ -164,34 +163,23 @@ export const ProjectDashboardView: React.FC<ProjectDashboardViewProps> = ({
   onNavigateTab,
   onCreateTask,
 }) => {
-  const [data, setData] = useState<ProjectDashboardResponse | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
   const tiltRef = useCardTilt(2);
 
-  const fetchDashboard = useCallback(
-    async (isManualRefresh = false) => {
-      if (isManualRefresh) setRefreshing(true);
-      else setLoading(true);
-      setError(null);
-      try {
-        const res = await projectApi.getDashboard(organizationId, projectId);
-        setData(res);
-      } catch (err: unknown) {
-        setError(err instanceof Error ? err.message : 'Failed to load project dashboard');
-      } finally {
-        setLoading(false);
-        setRefreshing(false);
-      }
-    },
-    [organizationId, projectId]
-  );
+  const {
+    data,
+    isLoading: loading,
+    isFetching,
+    error: queryError,
+    refetch,
+  } = useProjectDashboardQuery(organizationId, projectId);
 
-  useEffect(() => {
-    fetchDashboard();
-  }, [fetchDashboard]);
+  const refreshing = isFetching && !loading;
+  const error =
+    queryError instanceof Error
+      ? queryError.message
+      : queryError
+        ? 'Failed to load project dashboard'
+        : null;
 
   if (loading) return <LoadingSkeleton />;
 
@@ -206,7 +194,7 @@ export const ProjectDashboardView: React.FC<ProjectDashboardViewProps> = ({
           </p>
         </div>
         <button
-          onClick={() => fetchDashboard(true)}
+          onClick={() => refetch()}
           className="px-4 py-2 rounded-md bg-white/[0.06] border border-white/[0.09] text-sm text-white hover:bg-white/[0.09] transition-colors cursor-pointer"
         >
           Try again
@@ -331,7 +319,7 @@ export const ProjectDashboardView: React.FC<ProjectDashboardViewProps> = ({
             </button>
           )}
           <button
-            onClick={() => fetchDashboard(true)}
+            onClick={() => refetch()}
             disabled={refreshing}
             className="inline-flex items-center gap-2 px-4 py-2.5 rounded-md bg-white/[0.05] hover:bg-white/[0.08] border border-white/[0.08] text-sm text-slate-300 hover:text-white transition-all duration-200 hover:-translate-y-0.5 cursor-pointer"
           >

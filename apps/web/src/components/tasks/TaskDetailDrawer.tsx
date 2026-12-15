@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import {
   X,
   Calendar,
@@ -25,6 +26,9 @@ import {
   LabelItem,
 } from '@taskflow/shared';
 import { taskApi, labelApi } from '../../lib/api';
+import { queryKeys } from '../../lib/queryKeys';
+import { useProjectLabelsQuery } from '../../hooks/queries/useProjects';
+import { useTaskQuery, useUpdateTaskMutation } from '../../hooks/queries/useTasks';
 import { useAuth } from '../../context/AuthContext';
 import { LabelBadge } from '../labels/LabelBadge';
 import { LabelPickerPopover } from '../labels/LabelPickerPopover';
@@ -58,9 +62,9 @@ export const TaskDetailDrawer: React.FC<TaskDetailDrawerProps> = ({
   onDeleted,
 }) => {
   const { user } = useAuth();
+  const queryClient = useQueryClient();
   const [task, setTask] = useState<TaskDetail | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
+  const [localSaving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [drawerTab, setDrawerTab] = useState<'details' | 'comments' | 'activity'>('details');
@@ -79,43 +83,44 @@ export const TaskDetailDrawer: React.FC<TaskDetailDrawerProps> = ({
   const [isAddingSubtask, setIsAddingSubtask] = useState(false);
 
   // Label states
-  const [projectLabels, setProjectLabels] = useState<LabelItem[]>([]);
   const [isLabelPickerOpen, setIsLabelPickerOpen] = useState(false);
 
+  const {
+    data: queriedTask,
+    isLoading: loading,
+    error: taskQueryError,
+    refetch: refetchTask,
+  } = useTaskQuery(organizationId, projectId, taskId, { enabled: isOpen });
+
+  const { data: projectLabels = [] } = useProjectLabelsQuery(organizationId, projectId, {
+    enabled: isOpen,
+  });
+
+  const updateTaskMutation = useUpdateTaskMutation(organizationId, projectId, taskId);
+  const saving = updateTaskMutation.isPending || localSaving;
+
   useEffect(() => {
-    if (isOpen && taskId) {
-      loadTask();
-      loadLabels();
+    if (queriedTask) {
+      setTask(queriedTask);
+      setTitle(queriedTask.title);
+      setDescription(queriedTask.description || '');
+      setStatus(queriedTask.status);
+      setPriority(queriedTask.priority);
+      setAssigneeId(queriedTask.assigneeId || '');
+      setDueDate(queriedTask.dueDate ? queriedTask.dueDate.split('T')[0] : '');
     }
-  }, [isOpen, taskId, organizationId, projectId]);
+  }, [queriedTask]);
 
-  const loadLabels = async () => {
-    try {
-      const data = await labelApi.listLabels(organizationId, projectId);
-      setProjectLabels(data);
-    } catch {
-      // Ignore label list error
-    }
-  };
-
-  const loadTask = async (silent = false) => {
-    try {
-      if (!silent) setLoading(true);
-      setError(null);
-      const data = await taskApi.getTask(organizationId, projectId, taskId);
-      setTask(data);
-      setTitle(data.title);
-      setDescription(data.description || '');
-      setStatus(data.status);
-      setPriority(data.priority);
-      setAssigneeId(data.assigneeId || '');
-      setDueDate(data.dueDate ? data.dueDate.split('T')[0] : '');
-    } catch (err: unknown) {
-      const apiErr = err as { message?: string };
+  useEffect(() => {
+    if (taskQueryError) {
+      const apiErr = taskQueryError as { message?: string };
       setError(apiErr.message || 'Failed to load task');
-    } finally {
-      if (!silent) setLoading(false);
     }
+  }, [taskQueryError]);
+
+  const loadTask = async (_silent = false) => {
+    setError(null);
+    await refetchTask();
   };
 
   if (!isOpen) return null;
@@ -128,11 +133,10 @@ export const TaskDetailDrawer: React.FC<TaskDetailDrawerProps> = ({
     }
 
     try {
-      setSaving(true);
       setError(null);
       setSuccessMsg(null);
 
-      const updated = await taskApi.updateTask(organizationId, projectId, taskId, {
+      const updated = await updateTaskMutation.mutateAsync({
         title: title.trim(),
         description: description.trim() || null,
         status,
@@ -148,8 +152,6 @@ export const TaskDetailDrawer: React.FC<TaskDetailDrawerProps> = ({
     } catch (err: unknown) {
       const apiErr = err as { message?: string };
       setError(apiErr.message || 'Failed to update task');
-    } finally {
-      setSaving(false);
     }
   };
 
@@ -507,7 +509,10 @@ export const TaskDetailDrawer: React.FC<TaskDetailDrawerProps> = ({
                           name,
                           color,
                         });
-                        setProjectLabels(prev => [...prev, created]);
+                        queryClient.setQueryData<LabelItem[]>(
+                          queryKeys.projects.labels(organizationId, projectId),
+                          prev => [...(prev ?? []), created]
+                        );
                         return created;
                       } catch (err: unknown) {
                         const apiErr = err as { message?: string };

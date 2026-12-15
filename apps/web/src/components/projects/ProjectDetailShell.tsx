@@ -17,16 +17,19 @@ import {
   History,
   Lock,
 } from 'lucide-react';
-import {
-  ProjectDetail,
-  ProjectRole,
-  ProjectStatus,
-  ProjectMemberDetail,
-  OrganizationMemberItem,
-  UserRole,
-} from '@taskflow/shared';
+import { ProjectRole, ProjectStatus, UserRole } from '@taskflow/shared';
 import { updateProjectSchema } from '@taskflow/validation';
-import { projectApi, orgApi } from '../../lib/api';
+import {
+  useAddProjectMemberMutation,
+  useArchiveProjectMutation,
+  useProjectMembersQuery,
+  useProjectQuery,
+  useRemoveProjectMemberMutation,
+  useUnarchiveProjectMutation,
+  useUpdateProjectMemberRoleMutation,
+  useUpdateProjectMutation,
+} from '../../hooks/queries/useProjects';
+import { useOrganizationMembersQuery } from '../../hooks/queries/useOrganization';
 import { useAuth } from '../../context/AuthContext';
 import { TaskList } from '../tasks/TaskList';
 import { KanbanBoard } from '../kanban/KanbanBoard';
@@ -72,89 +75,92 @@ export const ProjectDetailShell: React.FC<ProjectDetailShellProps> = ({
   initialTaskId,
 }) => {
   const { activeOrg } = useAuth();
-  const [project, setProject] = useState<ProjectDetail | null>(null);
-  const isOwner = activeOrg?.role === UserRole.OWNER || project?.userRole === ProjectRole.LEAD;
   const [activeTab, setActiveTab] = useState<ProjectTab>(initialTaskId ? 'tasks' : 'overview');
   const [selectedTaskId, setSelectedTaskId] = useState<string | null | undefined>(initialTaskId);
   const [taskViewMode, setTaskViewMode] = useState<'board' | 'list'>('board');
   const [milestoneSubTab, setMilestoneSubTab] = useState<'milestones' | 'timeline'>('milestones');
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
 
   // Settings tab form state
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [status, setStatus] = useState<ProjectStatus>(ProjectStatus.PLANNING);
   const [color, setColor] = useState('#06b6d4');
-  const [settingsLoading, setSettingsLoading] = useState(false);
   const [settingsSuccess, setSettingsSuccess] = useState<string | null>(null);
   const [settingsError, setSettingsError] = useState<string | null>(null);
 
   // Members tab state
-  const [members, setMembers] = useState<ProjectMemberDetail[]>([]);
-  const [orgMembers, setOrgMembers] = useState<OrganizationMemberItem[]>([]);
-  const [membersLoading, setMembersLoading] = useState(false);
   const [memberSearch, setMemberSearch] = useState('');
   const [addMemberModalOpen, setAddMemberModalOpen] = useState(false);
   const [selectedOrgUserId, setSelectedOrgUserId] = useState('');
   const [selectedProjectRole, setSelectedProjectRole] = useState<ProjectRole>(ProjectRole.MEMBER);
-  const [memberActionLoading, setMemberActionLoading] = useState(false);
   const [memberError, setMemberError] = useState<string | null>(null);
   const [memberSuccess, setMemberSuccess] = useState<string | null>(null);
 
   // Remove confirmation modal
   const [removingMemberId, setRemovingMemberId] = useState<string | null>(null);
 
-  const fetchProjectDetails = async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const data = await projectApi.getProject(organizationId, projectId);
-      setProject(data);
-      setName(data.name);
-      setDescription(data.description || '');
-      setStatus(data.status);
-      setColor(data.color || '#06b6d4');
-      if (data.members) setMembers(data.members);
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Failed to load project';
-      setError(msg);
-    } finally {
-      setLoading(false);
-    }
-  };
+  const {
+    data: project = null,
+    isLoading: loading,
+    error: projectError,
+  } = useProjectQuery(organizationId, projectId);
 
-  const fetchMembersData = async () => {
-    setMembersLoading(true);
-    try {
-      const [projMembers, allOrgMembers] = await Promise.all([
-        projectApi.getMembers(organizationId, projectId),
-        orgApi.getMembers(organizationId),
-      ]);
-      setMembers(projMembers);
-      setOrgMembers(allOrgMembers);
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Failed to load members';
-      setMemberError(msg);
-    } finally {
-      setMembersLoading(false);
+  const isOwner = activeOrg?.role === UserRole.OWNER || project?.userRole === ProjectRole.LEAD;
+  const error =
+    projectError instanceof Error
+      ? projectError.message
+      : projectError
+        ? 'Failed to load project'
+        : null;
+
+  const {
+    data: queriedMembers,
+    isLoading: projectMembersLoading,
+    error: projectMembersError,
+  } = useProjectMembersQuery(organizationId, projectId, { enabled: activeTab === 'members' });
+
+  const {
+    data: orgMembers = [],
+    isLoading: orgMembersLoading,
+    error: orgMembersError,
+  } = useOrganizationMembersQuery(organizationId, { enabled: activeTab === 'members' });
+
+  const members = queriedMembers ?? project?.members ?? [];
+  const membersLoading = projectMembersLoading || orgMembersLoading;
+
+  const updateProjectMutation = useUpdateProjectMutation(organizationId, projectId);
+  const archiveProjectMutation = useArchiveProjectMutation(organizationId, projectId);
+  const unarchiveProjectMutation = useUnarchiveProjectMutation(organizationId, projectId);
+  const settingsLoading =
+    updateProjectMutation.isPending ||
+    archiveProjectMutation.isPending ||
+    unarchiveProjectMutation.isPending;
+
+  const addMemberMutation = useAddProjectMemberMutation(organizationId, projectId);
+  const updateMemberRoleMutation = useUpdateProjectMemberRoleMutation(organizationId, projectId);
+  const removeMemberMutation = useRemoveProjectMemberMutation(organizationId, projectId);
+  const memberActionLoading = addMemberMutation.isPending || removeMemberMutation.isPending;
+
+  useEffect(() => {
+    if (project) {
+      setName(project.name);
+      setDescription(project.description || '');
+      setStatus(project.status);
+      setColor(project.color || '#06b6d4');
     }
-  };
+  }, [project]);
+
+  useEffect(() => {
+    const err = projectMembersError || orgMembersError;
+    if (err) {
+      setMemberError(err instanceof Error ? err.message : 'Failed to load members');
+    }
+  }, [projectMembersError, orgMembersError]);
 
   useEffect(() => {
     setActiveTab(initialTaskId ? 'tasks' : 'overview');
     setSelectedTaskId(initialTaskId);
   }, [projectId, initialTaskId]);
-
-  useEffect(() => {
-    fetchProjectDetails();
-  }, [organizationId, projectId]);
-
-  useEffect(() => {
-    if (activeTab === 'members') {
-      fetchMembersData();
-    }
-  }, [activeTab, organizationId, projectId]);
 
   const handleUpdateSettings = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -174,41 +180,32 @@ export const ProjectDetailShell: React.FC<ProjectDetailShellProps> = ({
       return;
     }
 
-    setSettingsLoading(true);
     try {
-      const updated = await projectApi.updateProject(organizationId, projectId, payload);
-      setProject(updated);
+      await updateProjectMutation.mutateAsync(payload);
       setSettingsSuccess('Project settings successfully updated');
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Failed to update settings';
       setSettingsError(msg);
-    } finally {
-      setSettingsLoading(false);
     }
   };
 
   const handleToggleArchive = async () => {
     if (!project) return;
-    setSettingsLoading(true);
     setSettingsError(null);
     setSettingsSuccess(null);
     try {
       if (project.status === ProjectStatus.ARCHIVED) {
-        const unarchived = await projectApi.unarchiveProject(organizationId, projectId);
-        setProject(unarchived);
+        const unarchived = await unarchiveProjectMutation.mutateAsync();
         setStatus(unarchived.status);
         setSettingsSuccess('Project unarchived and set to ACTIVE status');
       } else {
-        const archived = await projectApi.archiveProject(organizationId, projectId);
-        setProject(archived);
+        await archiveProjectMutation.mutateAsync();
         setStatus(ProjectStatus.ARCHIVED);
         setSettingsSuccess('Project moved to ARCHIVED status');
       }
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Failed to alter archive status';
       setSettingsError(msg);
-    } finally {
-      setSettingsLoading(false);
     }
   };
 
@@ -217,22 +214,18 @@ export const ProjectDetailShell: React.FC<ProjectDetailShellProps> = ({
     if (!selectedOrgUserId) return;
     setMemberError(null);
     setMemberSuccess(null);
-    setMemberActionLoading(true);
 
     try {
-      await projectApi.addMember(organizationId, projectId, {
+      await addMemberMutation.mutateAsync({
         userId: selectedOrgUserId,
         role: selectedProjectRole,
       });
       setMemberSuccess('Member successfully added to project');
       setAddMemberModalOpen(false);
       setSelectedOrgUserId('');
-      fetchMembersData();
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Failed to add member';
       setMemberError(msg);
-    } finally {
-      setMemberActionLoading(false);
     }
   };
 
@@ -246,9 +239,8 @@ export const ProjectDetailShell: React.FC<ProjectDetailShellProps> = ({
     }
 
     try {
-      await projectApi.updateMemberRole(organizationId, projectId, userId, newRole);
+      await updateMemberRoleMutation.mutateAsync({ userId, role: newRole });
       setMemberSuccess('Member role updated');
-      fetchMembersData();
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Failed to update member role';
       setMemberError(msg);
@@ -259,17 +251,13 @@ export const ProjectDetailShell: React.FC<ProjectDetailShellProps> = ({
     if (!removingMemberId) return;
     setMemberError(null);
     setMemberSuccess(null);
-    setMemberActionLoading(true);
     try {
-      await projectApi.removeMember(organizationId, projectId, removingMemberId);
+      await removeMemberMutation.mutateAsync(removingMemberId);
       setMemberSuccess('Member removed from project');
       setRemovingMemberId(null);
-      fetchMembersData();
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Failed to remove member';
       setMemberError(msg);
-    } finally {
-      setMemberActionLoading(false);
     }
   };
 

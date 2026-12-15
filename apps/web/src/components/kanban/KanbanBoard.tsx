@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
   Plus,
   Search,
@@ -11,14 +11,9 @@ import {
   Archive,
   Layers,
 } from 'lucide-react';
-import {
-  TaskListItem,
-  TaskStatus,
-  TaskPriority,
-  ProjectMemberDetail,
-  LabelItem,
-} from '@taskflow/shared';
-import { taskApi, labelApi } from '../../lib/api';
+import { TaskListItem, TaskStatus, TaskPriority, ProjectMemberDetail } from '@taskflow/shared';
+import { useProjectLabelsQuery } from '../../hooks/queries/useProjects';
+import { useTasksQuery, useUpdateTaskStatusMutation } from '../../hooks/queries/useTasks';
 import { KanbanColumn } from './KanbanColumn';
 import { CreateTaskModal } from '../tasks/CreateTaskModal';
 import { TaskDetailDrawer } from '../tasks/TaskDetailDrawer';
@@ -65,9 +60,6 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
   onViewModeChange,
   initialSelectedTaskId,
 }) => {
-  const [tasks, setTasks] = useState<TaskListItem[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
   const [toast, setToast] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
 
   // Filters & Sorting state
@@ -75,7 +67,6 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
   const [priorityFilter, setPriorityFilter] = useState<string>('ALL');
   const [assigneeFilter, setAssigneeFilter] = useState<string>('ALL');
   const [labelFilter, setLabelFilter] = useState<string>('ALL');
-  const [projectLabels, setProjectLabels] = useState<LabelItem[]>([]);
   const [sortBy, setSortBy] = useState<SortOption>('number_desc');
   const [showArchived, setShowArchived] = useState(false);
 
@@ -92,49 +83,34 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
     setSelectedTaskId(initialSelectedTaskId || null);
   }, [initialSelectedTaskId]);
 
-  const fetchTasks = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const data = await taskApi.listTasks(organizationId, projectId, {
-        search: search.trim() || undefined,
-        priority: priorityFilter !== 'ALL' ? (priorityFilter as TaskPriority) : undefined,
-        assigneeId:
-          assigneeFilter !== 'ALL'
-            ? assigneeFilter === 'UNASSIGNED'
-              ? undefined
-              : assigneeFilter
-            : undefined,
-        labelIds: labelFilter !== 'ALL' ? [labelFilter] : undefined,
-        archived: showArchived,
-      });
-      setTasks(data);
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Failed to load tasks';
-      setError(msg);
-    } finally {
-      setLoading(false);
-    }
-  }, [
-    organizationId,
-    projectId,
-    search,
-    priorityFilter,
-    assigneeFilter,
-    labelFilter,
-    showArchived,
-  ]);
+  const taskFilters = useMemo(
+    () => ({
+      search: search.trim() || undefined,
+      priority: priorityFilter !== 'ALL' ? (priorityFilter as TaskPriority) : undefined,
+      assigneeId:
+        assigneeFilter !== 'ALL'
+          ? assigneeFilter === 'UNASSIGNED'
+            ? undefined
+            : assigneeFilter
+          : undefined,
+      labelIds: labelFilter !== 'ALL' ? [labelFilter] : undefined,
+      archived: showArchived,
+    }),
+    [search, priorityFilter, assigneeFilter, labelFilter, showArchived]
+  );
 
-  useEffect(() => {
-    labelApi
-      .listLabels(organizationId, projectId)
-      .then(setProjectLabels)
-      .catch(() => {});
-  }, [organizationId, projectId]);
+  const {
+    data: tasks = [],
+    isLoading: loading,
+    error: queryError,
+    refetch: fetchTasks,
+  } = useTasksQuery(organizationId, projectId, taskFilters);
 
-  useEffect(() => {
-    fetchTasks();
-  }, [fetchTasks]);
+  const { data: projectLabels = [] } = useProjectLabelsQuery(organizationId, projectId);
+  const updateTaskStatusMutation = useUpdateTaskStatusMutation(organizationId, projectId);
+
+  const error =
+    queryError instanceof Error ? queryError.message : queryError ? 'Failed to load tasks' : null;
 
   // Toast auto-dismiss
   useEffect(() => {
@@ -149,21 +125,13 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
     const task = tasks.find(t => t.id === taskId);
     if (!task || task.status === targetStatus) return;
 
-    const previousTasks = [...tasks];
-
-    // 1. Optimistic local update
-    setTasks(prev => prev.map(t => (t.id === taskId ? { ...t, status: targetStatus } : t)));
-
-    // 2. Server mutation
     try {
-      await taskApi.updateTaskStatus(organizationId, projectId, taskId, targetStatus);
+      await updateTaskStatusMutation.mutateAsync({ taskId, status: targetStatus });
       setToast({
         type: 'success',
         message: `Task ${task.issueKey || task.title} moved to ${targetStatus.replace('_', ' ').toLowerCase()}`,
       });
     } catch (err: unknown) {
-      // 3. Rollback on failure
-      setTasks(previousTasks);
       const msg = err instanceof Error ? err.message : 'Failed to update task status';
       setToast({
         type: 'error',
@@ -412,7 +380,7 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
           {/* Refresh */}
           <button
             type="button"
-            onClick={fetchTasks}
+            onClick={() => fetchTasks()}
             disabled={loading}
             title="Refresh board"
             className="p-1.5 rounded border border-[#1e2230] bg-[#0e1018] text-slate-500 hover:text-slate-200 hover:border-[#323748] transition-colors cursor-pointer"
@@ -443,7 +411,7 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
           </div>
           <button
             type="button"
-            onClick={fetchTasks}
+            onClick={() => fetchTasks()}
             className="px-2.5 py-1 rounded bg-rose-900/60 text-white hover:bg-rose-900 transition-colors"
           >
             Retry
@@ -537,7 +505,7 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
           members={members}
           isOpen={!!selectedTaskId}
           onClose={() => setSelectedTaskId(null)}
-          onUpdated={fetchTasks}
+          onUpdated={() => fetchTasks()}
           onDeleted={() => {
             setSelectedTaskId(null);
             fetchTasks();

@@ -13,56 +13,58 @@ import {
   Info,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
-import { usageApi } from '../../lib/api';
-import { OrganizationUsage, Plan, UserRole } from '@taskflow/shared';
+import {
+  useOrganizationUsageQuery,
+  useUpdatePlanMutation,
+} from '../../hooks/queries/useOrganization';
+import { Plan, UserRole } from '@taskflow/shared';
 import { Select } from '../ui/Select';
 
 export const UsageSettings: React.FC = () => {
   const { activeOrg } = useAuth();
-  const [usage, setUsage] = useState<OrganizationUsage | null>(null);
-  const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
-  const [updatingPlan, setUpdatingPlan] = useState(false);
   const [selectedPlan, setSelectedPlan] = useState<Plan>(Plan.FREE);
 
   const isOwner = activeOrg?.role === UserRole.OWNER;
   const isAdmin = activeOrg?.role === UserRole.ADMIN || isOwner;
 
-  const fetchUsage = async () => {
-    if (!activeOrg || !isAdmin) return;
-    try {
-      setLoading(true);
-      setErrorMsg(null);
-      const data = await usageApi.getUsage(activeOrg.organizationId);
-      setUsage(data);
-      setSelectedPlan(data.plan);
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Failed to load organization usage';
-      setErrorMsg(msg);
-    } finally {
-      setLoading(false);
-    }
-  };
+  const {
+    data: usage = null,
+    isLoading: loading,
+    error: usageError,
+    refetch: fetchUsage,
+  } = useOrganizationUsageQuery(activeOrg?.organizationId, {
+    enabled: Boolean(activeOrg && isAdmin),
+  });
+
+  const updatePlanMutation = useUpdatePlanMutation(activeOrg?.organizationId ?? '');
+  const updatingPlan = updatePlanMutation.isPending;
 
   useEffect(() => {
-    fetchUsage();
-  }, [activeOrg]);
+    if (usage) {
+      setSelectedPlan(usage.plan);
+    }
+  }, [usage]);
+
+  useEffect(() => {
+    if (usageError) {
+      setErrorMsg(
+        usageError instanceof Error ? usageError.message : 'Failed to load organization usage'
+      );
+    }
+  }, [usageError]);
 
   const handleUpdatePlan = async () => {
     if (!activeOrg || !isOwner || selectedPlan === usage?.plan) return;
     try {
-      setUpdatingPlan(true);
       setErrorMsg(null);
       setSuccessMsg(null);
-      await usageApi.updatePlan(activeOrg.organizationId, selectedPlan);
+      await updatePlanMutation.mutateAsync(selectedPlan);
       setSuccessMsg(`Workspace subscription plan updated to ${selectedPlan}`);
-      await fetchUsage();
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Failed to update workspace plan';
       setErrorMsg(msg);
-    } finally {
-      setUpdatingPlan(false);
     }
   };
 
@@ -187,7 +189,7 @@ export const UsageSettings: React.FC = () => {
         </div>
         <button
           type="button"
-          onClick={fetchUsage}
+          onClick={() => fetchUsage()}
           disabled={loading}
           className="p-1.5 rounded-lg border border-taskflow-border text-taskflow-muted hover:text-white hover:bg-taskflow-surface transition-colors"
           title="Refresh Usage Metrics"

@@ -14,7 +14,12 @@ import {
   Clock,
 } from 'lucide-react';
 import { NotificationItem, NotificationType } from '@taskflow/shared';
-import { notificationApi } from '../../lib/api';
+import {
+  useMarkAllNotificationsReadMutation,
+  useMarkNotificationReadMutation,
+  useNotificationsQuery,
+  useUnreadNotificationsCountQuery,
+} from '../../hooks/queries/useWorkAndNotifications';
 
 interface NotificationCenterProps {
   onOpenTask: (projectId: string, taskId: string) => void;
@@ -22,47 +27,21 @@ interface NotificationCenterProps {
 
 export const NotificationCenter: React.FC<NotificationCenterProps> = ({ onOpenTask }) => {
   const [isOpen, setIsOpen] = useState(false);
-  const [unreadCount, setUnreadCount] = useState(0);
-  const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [unreadOnly, setUnreadOnly] = useState(false);
-  const [loading, setLoading] = useState(false);
-  const [markingAll, setMarkingAll] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
 
-  // Poll for unread count
-  const fetchUnreadCount = async () => {
-    try {
-      const res = await notificationApi.getUnreadCount();
-      setUnreadCount(res.unreadCount);
-    } catch {
-      // Best-effort
-    }
-  };
+  const { data: unreadData } = useUnreadNotificationsCountQuery();
+  const { data: notificationsData, isLoading: loading } = useNotificationsQuery(
+    { limit: 40, unreadOnly },
+    { enabled: isOpen }
+  );
 
-  const fetchNotifications = async (onlyUnread = unreadOnly) => {
-    setLoading(true);
-    try {
-      const res = await notificationApi.list({ limit: 40, unreadOnly: onlyUnread });
-      setNotifications(res.notifications);
-      setUnreadCount(res.unreadCount);
-    } catch {
-      // Best-effort
-    } finally {
-      setLoading(false);
-    }
-  };
+  const markReadMutation = useMarkNotificationReadMutation();
+  const markAllReadMutation = useMarkAllNotificationsReadMutation();
 
-  useEffect(() => {
-    fetchUnreadCount();
-    const interval = setInterval(fetchUnreadCount, 30000); // 30s polling
-    return () => clearInterval(interval);
-  }, []);
-
-  useEffect(() => {
-    if (isOpen) {
-      fetchNotifications(unreadOnly);
-    }
-  }, [isOpen, unreadOnly]);
+  const notifications = notificationsData?.notifications ?? [];
+  const unreadCount = notificationsData?.unreadCount ?? unreadData?.unreadCount ?? 0;
+  const markingAll = markAllReadMutation.isPending;
 
   // Click outside listener
   useEffect(() => {
@@ -82,11 +61,7 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({ onOpenTa
   const handleMarkAsRead = async (id: string, e?: React.MouseEvent) => {
     if (e) e.stopPropagation();
     try {
-      await notificationApi.markRead(id);
-      setNotifications(prev =>
-        prev.map(n => (n.id === id ? { ...n, isRead: true, readAt: new Date().toISOString() } : n))
-      );
-      setUnreadCount(prev => Math.max(0, prev - 1));
+      await markReadMutation.mutateAsync(id);
     } catch {
       // Best-effort
     }
@@ -94,17 +69,10 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({ onOpenTa
 
   const handleMarkAllAsRead = async () => {
     if (unreadCount === 0 || markingAll) return;
-    setMarkingAll(true);
     try {
-      await notificationApi.markAllRead();
-      setNotifications(prev =>
-        prev.map(n => ({ ...n, isRead: true, readAt: new Date().toISOString() }))
-      );
-      setUnreadCount(0);
+      await markAllReadMutation.mutateAsync();
     } catch {
       // Best-effort
-    } finally {
-      setMarkingAll(false);
     }
   };
 

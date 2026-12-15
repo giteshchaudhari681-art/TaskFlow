@@ -12,16 +12,18 @@ import {
   X,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
-import { api } from '../../lib/api';
+import {
+  useInviteOrganizationMemberMutation,
+  useOrganizationMembersQuery,
+  useRemoveOrganizationMemberMutation,
+  useUpdateOrganizationMemberRoleMutation,
+} from '../../hooks/queries/useOrganization';
 import { OrganizationMemberItem, UserRole } from '@taskflow/shared';
 import { Select } from '../ui/Select';
 
 export const MembersSettings: React.FC = () => {
   const { user, activeOrg } = useAuth();
-  const [members, setMembers] = useState<OrganizationMemberItem[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
-  const [loading, setLoading] = useState(true);
-  const [actionLoading, setActionLoading] = useState(false);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -37,41 +39,40 @@ export const MembersSettings: React.FC = () => {
   const isAdmin = activeOrg?.role === UserRole.ADMIN;
   const canManage = isOwner || isAdmin;
 
-  const fetchMembers = async () => {
-    if (!activeOrg) return;
-    try {
-      setLoading(true);
-      const data = await api.getMembers(activeOrg.organizationId);
-      setMembers(data);
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Failed to load workspace members';
-      setErrorMsg(msg);
-    } finally {
-      setLoading(false);
-    }
-  };
+  const orgId = activeOrg?.organizationId ?? '';
+  const {
+    data: members = [],
+    isLoading: loading,
+    error: membersError,
+  } = useOrganizationMembersQuery(activeOrg?.organizationId);
+
+  const updateRoleMutation = useUpdateOrganizationMemberRoleMutation(orgId);
+  const inviteMutation = useInviteOrganizationMemberMutation(orgId);
+  const removeMutation = useRemoveOrganizationMemberMutation(orgId);
+  const actionLoading =
+    updateRoleMutation.isPending || inviteMutation.isPending || removeMutation.isPending;
 
   useEffect(() => {
-    fetchMembers();
-  }, [activeOrg]);
+    if (membersError) {
+      setErrorMsg(
+        membersError instanceof Error ? membersError.message : 'Failed to load workspace members'
+      );
+    }
+  }, [membersError]);
 
   const handleRoleChange = async (member: OrganizationMemberItem, newRole: UserRole) => {
     if (!activeOrg || member.role === newRole) return;
 
-    setActionLoading(true);
     setErrorMsg(null);
     setSuccessMsg(null);
 
     try {
-      await api.updateMemberRole(activeOrg.organizationId, member.userId, { role: newRole });
+      await updateRoleMutation.mutateAsync({ userId: member.userId, data: { role: newRole } });
       setSuccessMsg(`Updated role for ${member.user.name} to ${newRole}`);
-      await fetchMembers();
       setTimeout(() => setSuccessMsg(null), 4000);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Failed to update member role';
       setErrorMsg(msg);
-    } finally {
-      setActionLoading(false);
     }
   };
 
@@ -79,12 +80,11 @@ export const MembersSettings: React.FC = () => {
     e.preventDefault();
     if (!activeOrg || !inviteEmail.trim()) return;
 
-    setActionLoading(true);
     setErrorMsg(null);
     setSuccessMsg(null);
 
     try {
-      const added = await api.addMember(activeOrg.organizationId, {
+      const added = await inviteMutation.mutateAsync({
         email: inviteEmail.trim(),
         role: inviteRole,
       });
@@ -93,34 +93,27 @@ export const MembersSettings: React.FC = () => {
       setInviteEmail('');
       setInviteRole(UserRole.MEMBER);
       setSuccessMsg(`Added ${added.user.name || inviteEmail} to the workspace as ${inviteRole}`);
-      await fetchMembers();
       setTimeout(() => setSuccessMsg(null), 4000);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Failed to add member to workspace';
       setErrorMsg(msg);
-    } finally {
-      setActionLoading(false);
     }
   };
 
   const handleConfirmRemove = async () => {
     if (!activeOrg || !memberToRemove) return;
 
-    setActionLoading(true);
     setErrorMsg(null);
     setSuccessMsg(null);
 
     try {
-      await api.removeMember(activeOrg.organizationId, memberToRemove.userId);
+      await removeMutation.mutateAsync(memberToRemove.userId);
       setSuccessMsg(`Removed ${memberToRemove.user.name} from the workspace`);
       setMemberToRemove(null);
-      await fetchMembers();
       setTimeout(() => setSuccessMsg(null), 4000);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Failed to remove member';
       setErrorMsg(msg);
-    } finally {
-      setActionLoading(false);
     }
   };
 

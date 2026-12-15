@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import {
   CheckSquare,
   AlertCircle,
@@ -12,14 +12,11 @@ import {
   Flag,
   ExternalLink,
 } from 'lucide-react';
+import { MyWorkItem, MyWorkFilter, TaskStatus, TaskPriority } from '@taskflow/shared';
 import {
-  MyWorkItem,
-  MyWorkSummary,
-  MyWorkFilter,
-  TaskStatus,
-  TaskPriority,
-} from '@taskflow/shared';
-import { workApi, taskApi } from '../../lib/api';
+  useMyWorkQuery,
+  useUpdateMyWorkTaskStatusMutation,
+} from '../../hooks/queries/useWorkAndNotifications';
 import { Button } from '../ui/Button';
 import { Input } from '../ui/Input';
 import { Badge } from '../ui/Badge';
@@ -33,36 +30,27 @@ interface MyWorkViewProps {
 }
 
 export const MyWorkView: React.FC<MyWorkViewProps> = ({ onOpenTask }) => {
-  const [items, setItems] = useState<MyWorkItem[]>([]);
-  const [summary, setSummary] = useState<MyWorkSummary | null>(null);
   const [activeFilter, setActiveFilter] = useState<MyWorkFilter>('all');
   const [searchQuery, setSearchQuery] = useState('');
-  const [loading, setLoading] = useState(false);
+  const [submittedSearch, setSubmittedSearch] = useState('');
   const [updatingTaskId, setUpdatingTaskId] = useState<string | null>(null);
 
-  const fetchWorkQueue = async (filter = activeFilter, search = searchQuery) => {
-    setLoading(true);
-    try {
-      const res = await workApi.getMyWork({
-        filter,
-        search: search.trim() || undefined,
-      });
-      setItems(res.items);
-      setSummary(res.summary);
-    } catch {
-      // Best-effort
-    } finally {
-      setLoading(false);
-    }
-  };
+  const {
+    data: workData,
+    isLoading: loading,
+    refetch,
+  } = useMyWorkQuery({
+    filter: activeFilter,
+    search: submittedSearch.trim() || undefined,
+  });
 
-  useEffect(() => {
-    fetchWorkQueue(activeFilter, searchQuery);
-  }, [activeFilter]);
+  const items = workData?.items ?? [];
+  const summary = workData?.summary ?? null;
+  const updateTaskStatusMutation = useUpdateMyWorkTaskStatusMutation();
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    fetchWorkQueue(activeFilter, searchQuery);
+    setSubmittedSearch(searchQuery);
   };
 
   const handleStatusChange = async (
@@ -74,13 +62,12 @@ export const MyWorkView: React.FC<MyWorkViewProps> = ({ onOpenTask }) => {
     if (item.status === newStatus || updatingTaskId) return;
     setUpdatingTaskId(item.id);
     try {
-      await taskApi.updateTaskStatus(
-        item.project.organizationId,
-        item.projectId,
-        item.id,
-        newStatus
-      );
-      await fetchWorkQueue(activeFilter, searchQuery);
+      await updateTaskStatusMutation.mutateAsync({
+        organizationId: item.project.organizationId,
+        projectId: item.projectId,
+        taskId: item.id,
+        status: newStatus,
+      });
     } catch {
       // Best-effort
     } finally {
@@ -208,7 +195,7 @@ export const MyWorkView: React.FC<MyWorkViewProps> = ({ onOpenTask }) => {
           <Button
             variant="glass"
             size="icon"
-            onClick={() => fetchWorkQueue(activeFilter, searchQuery)}
+            onClick={() => refetch()}
             disabled={loading}
             title="Refresh Work Queue"
           >
