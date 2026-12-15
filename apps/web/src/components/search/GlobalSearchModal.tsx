@@ -276,8 +276,6 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
     }
   }, [selectedIndex]);
 
-  if (!isOpen) return null;
-
   const platformKey = getPlatformCommandKey();
 
   const getEntityIcon = (type: SearchEntityType) => {

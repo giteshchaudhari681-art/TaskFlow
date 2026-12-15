@@ -72,39 +72,43 @@ export const requireOrgRole = (...allowedRoles: UserRole[]) => {
       );
     }
 
-    const member = await organizationRepository.findMember(orgId, req.user.id);
-    if (!member) {
-      return sendError(
-        res,
-        'FORBIDDEN',
-        'You are not a member of this organization workspace',
-        403
-      );
-    }
-
-    const userRole = member.role as UserRole;
-
-    if (allowedRoles.length > 0) {
-      const minRank = Math.min(...allowedRoles.map(r => ROLE_RANK[r]));
-      const userRank = ROLE_RANK[userRole];
-
-      if (userRank < minRank) {
+    try {
+      const member = await organizationRepository.findMember(orgId, req.user.id);
+      if (!member) {
         return sendError(
           res,
-          'INSUFFICIENT_PERMISSIONS',
-          `Access requires one of the following roles: ${allowedRoles.join(', ')}`,
+          'FORBIDDEN',
+          'You are not a member of this organization workspace',
           403
         );
       }
+
+      const userRole = member.role as UserRole;
+
+      if (allowedRoles.length > 0) {
+        const minRank = Math.min(...allowedRoles.map(r => ROLE_RANK[r]));
+        const userRank = ROLE_RANK[userRole];
+
+        if (userRank < minRank) {
+          return sendError(
+            res,
+            'INSUFFICIENT_PERMISSIONS',
+            `Access requires one of the following roles: ${allowedRoles.join(', ')}`,
+            403
+          );
+        }
+      }
+
+      req.orgMember = {
+        id: member.id,
+        organizationId: member.organizationId,
+        userId: member.userId,
+        role: member.role as UserRole,
+      };
+
+      return next();
+    } catch (err) {
+      return next(err);
     }
-
-    req.orgMember = {
-      id: member.id,
-      organizationId: member.organizationId,
-      userId: member.userId,
-      role: member.role as UserRole,
-    };
-
-    return next();
   };
 };

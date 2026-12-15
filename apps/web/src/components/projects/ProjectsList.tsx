@@ -136,11 +136,17 @@ export const ProjectsList: React.FC<ProjectsListProps> = ({
     }
   };
 
+  const searchMountedRef = React.useRef(false);
+
   useEffect(() => {
     fetchProjects();
   }, [organizationId, statusFilter]);
 
   useEffect(() => {
+    if (!searchMountedRef.current) {
+      searchMountedRef.current = true;
+      return;
+    }
     const timer = setTimeout(() => {
       fetchProjects();
     }, 250);

@@ -54,13 +54,17 @@ export const scenarios: Record<ScenarioName, ScenarioDefinition> = {
 
   tasks: {
     name: 'tasks',
-    description: 'Authenticated task listing for a project (GET /api/v1/projects/:projectId/tasks)',
+    description:
+      'Authenticated task listing for a project (GET /api/v1/organizations/:orgId/projects/:projectId/tasks)',
     requiresAuth: true,
     execute: async (_index, signal, context) => {
-      const res = await fetch(`${context.baseUrl}/api/v1/projects/${context.projectId}/tasks`, {
-        headers: { Authorization: `Bearer ${context.token}` },
-        signal,
-      });
+      const res = await fetch(
+        `${context.baseUrl}/api/v1/organizations/${context.orgId}/projects/${context.projectId}/tasks`,
+        {
+          headers: { Authorization: `Bearer ${context.token}` },
+          signal,
+        }
+      );
       return { status: res.status, success: res.status === 200 };
     },
   },
@@ -85,11 +89,11 @@ export const scenarios: Record<ScenarioName, ScenarioDefinition> = {
   dashboard: {
     name: 'dashboard',
     description:
-      'Executive project portfolio dashboard (GET /api/v1/organizations/:orgId/dashboard/projects)',
+      'Executive project dashboard (GET /api/v1/organizations/:orgId/projects/:projectId/dashboard)',
     requiresAuth: true,
     execute: async (_index, signal, context) => {
       const res = await fetch(
-        `${context.baseUrl}/api/v1/organizations/${context.orgId}/dashboard/projects`,
+        `${context.baseUrl}/api/v1/organizations/${context.orgId}/projects/${context.projectId}/dashboard`,
         {
           headers: { Authorization: `Bearer ${context.token}` },
           signal,
@@ -114,13 +118,17 @@ export const scenarios: Record<ScenarioName, ScenarioDefinition> = {
 
   audit: {
     name: 'audit',
-    description: 'Security & compliance audit events (GET /api/v1/organizations/:orgId/audit)',
+    description:
+      'Security & compliance audit events (GET /api/v1/organizations/:orgId/audit-events)',
     requiresAuth: true,
     execute: async (_index, signal, context) => {
-      const res = await fetch(`${context.baseUrl}/api/v1/organizations/${context.orgId}/audit`, {
-        headers: { Authorization: `Bearer ${context.token}` },
-        signal,
-      });
+      const res = await fetch(
+        `${context.baseUrl}/api/v1/organizations/${context.orgId}/audit-events`,
+        {
+          headers: { Authorization: `Bearer ${context.token}` },
+          signal,
+        }
+      );
       return { status: res.status, success: res.status === 200 };
     },
   },
@@ -145,7 +153,7 @@ export const scenarios: Record<ScenarioName, ScenarioDefinition> = {
     execute: async (_index, signal, context) => {
       // Mocked AI test endpoint or project insight request
       const res = await fetch(
-        `${context.baseUrl}/api/v1/projects/${context.projectId}/ai/insight`,
+        `${context.baseUrl}/api/v1/organizations/${context.orgId}/projects/${context.projectId}/ai/analyze`,
         {
           method: 'POST',
           headers: {
@@ -153,7 +161,7 @@ export const scenarios: Record<ScenarioName, ScenarioDefinition> = {
             'Content-Type': 'application/json',
           },
           body: JSON.stringify({
-            focusArea: 'DELIVERY_CONFIDENCE',
+            operation: 'PROJECT_INSIGHT',
           }),
           signal,
         }
@@ -216,7 +224,7 @@ export async function setupAuthContext(
     projectId = projData.data.id;
 
     // Seed 2 tasks for task listing
-    await fetch(`${baseUrl}/api/v1/projects/${projectId}/tasks`, {
+    await fetch(`${baseUrl}/api/v1/organizations/${orgId}/projects/${projectId}/tasks`, {
       method: 'POST',
       headers: {
         Authorization: `Bearer ${token}`,

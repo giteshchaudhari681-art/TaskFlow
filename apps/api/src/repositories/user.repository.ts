@@ -27,32 +27,38 @@ export class UserRepository extends BaseRepository {
    * Atomic: fails completely if any constraint (e.g. duplicate slug or duplicate email) fails.
    */
   async createWithOrganization(params: CreateUserWithOrgParams) {
-    return this.db.$transaction(async tx => {
-      const user = await tx.user.create({
-        data: {
-          name: params.name,
-          email: params.email.toLowerCase(),
-          passwordHash: params.passwordHash,
-        },
-      });
+    return this.db.$transaction(
+      async tx => {
+        const user = await tx.user.create({
+          data: {
+            name: params.name,
+            email: params.email.toLowerCase(),
+            passwordHash: params.passwordHash,
+          },
+        });
 
-      const organization = await tx.organization.create({
-        data: {
-          name: params.orgName,
-          slug: params.orgSlug,
-        },
-      });
+        const organization = await tx.organization.create({
+          data: {
+            name: params.orgName,
+            slug: params.orgSlug,
+          },
+        });
 
-      const membership = await tx.organizationMember.create({
-        data: {
-          organizationId: organization.id,
-          userId: user.id,
-          role: UserRole.OWNER,
-        },
-      });
+        const membership = await tx.organizationMember.create({
+          data: {
+            organizationId: organization.id,
+            userId: user.id,
+            role: UserRole.OWNER,
+          },
+        });
 
-      return { user, organization, membership };
-    });
+        return { user, organization, membership };
+      },
+      {
+        maxWait: 10_000,
+        timeout: 30_000,
+      }
+    );
   }
 
   async updateProfile(

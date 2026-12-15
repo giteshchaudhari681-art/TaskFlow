@@ -24,7 +24,7 @@ test.describe.serial('E2E SaaS Entitlements & Usage Controls Workflows', () => {
     await expect(page.locator('#nav-dashboard')).toBeVisible({ timeout: 15000 });
 
     // 3. Navigate to Usage
-    await page.getByRole('button', { name: 'Usage', exact: true }).first().click();
+    await page.getByRole('link', { name: 'Usage', exact: true }).first().click();
 
     // 4. Verify Usage & Plan panel is rendered
     await expect(page.getByTestId('usage-settings-panel')).toBeVisible();
@@ -86,7 +86,7 @@ test.describe.serial('E2E SaaS Entitlements & Usage Controls Workflows', () => {
     await orgSelect.selectOption(owner.organizationId, { force: true });
 
     // Navigate to Usage
-    await page.getByRole('button', { name: 'Usage', exact: true }).first().click();
+    await page.getByRole('link', { name: 'Usage', exact: true }).first().click();
 
     // Member should see unauthorized restricted access message
     await expect(page.getByTestId('usage-unauthorized')).toBeVisible({ timeout: 10000 });

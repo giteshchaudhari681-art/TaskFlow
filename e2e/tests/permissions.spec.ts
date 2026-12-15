@@ -55,7 +55,7 @@ test.describe('E2E RBAC & Permission Enforcement Workflows', () => {
     await orgSelect.selectOption(owner.organizationId, { force: true });
 
     // 4. Navigate to Members
-    await page.getByRole('button', { name: 'Members', exact: true }).click();
+    await page.getByRole('link', { name: 'Members', exact: true }).click();
 
     // 5. Verify UI-level restriction: "Invite Member" button is NOT rendered for MEMBER
     await expect(page.getByRole('button', { name: 'Invite Member' })).toBeHidden();

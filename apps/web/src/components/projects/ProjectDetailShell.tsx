@@ -142,6 +142,11 @@ export const ProjectDetailShell: React.FC<ProjectDetailShellProps> = ({
   };
 
   useEffect(() => {
+    setActiveTab(initialTaskId ? 'tasks' : 'overview');
+    setSelectedTaskId(initialTaskId);
+  }, [projectId, initialTaskId]);
+
+  useEffect(() => {
     fetchProjectDetails();
   }, [organizationId, projectId]);
 
@@ -149,7 +154,7 @@ export const ProjectDetailShell: React.FC<ProjectDetailShellProps> = ({
     if (activeTab === 'members') {
       fetchMembersData();
     }
-  }, [activeTab]);
+  }, [activeTab, organizationId, projectId]);
 
   const handleUpdateSettings = async (e: React.FormEvent) => {
     e.preventDefault();

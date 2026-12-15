@@ -14,11 +14,13 @@ export type SettingsTab =
 interface SettingsLayoutProps {
   onBackToDashboard: () => void;
   initialTab?: SettingsTab;
+  onTabChange?: (tab: SettingsTab) => void;
 }
 
 export const SettingsLayout: React.FC<SettingsLayoutProps> = ({
   onBackToDashboard,
   initialTab = 'profile',
+  onTabChange,
 }) => {
   const [activeTab, setActiveTab] = useState<SettingsTab>(initialTab);
 
@@ -71,7 +73,10 @@ export const SettingsLayout: React.FC<SettingsLayoutProps> = ({
               <button
                 key={tab.id}
                 type="button"
-                onClick={() => setActiveTab(tab.id)}
+                onClick={() => {
+                  setActiveTab(tab.id);
+                  onTabChange?.(tab.id);
+                }}
                 className={`w-full flex items-center gap-2.5 px-3 py-2 text-left text-[13px] font-medium relative ${
                   isActive ? 'text-[#f3ede4] bg-[#1c1916]' : 'text-[#9c948a] hover:text-[#f3ede4]'
                 }`}

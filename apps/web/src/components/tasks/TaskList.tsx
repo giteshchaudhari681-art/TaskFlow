@@ -66,6 +66,11 @@ export const TaskList: React.FC<TaskListProps> = ({
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(
     initialSelectedTaskId || null
   );
+  const searchMountedRef = React.useRef(false);
+
+  useEffect(() => {
+    setSelectedTaskId(initialSelectedTaskId || null);
+  }, [initialSelectedTaskId]);
 
   useEffect(() => {
     labelApi
@@ -76,10 +81,22 @@ export const TaskList: React.FC<TaskListProps> = ({
 
   useEffect(() => {
     loadTasks();
-  }, [projectId, statusFilter, priorityFilter, assigneeFilter, labelFilter, showArchived]);
+  }, [
+    organizationId,
+    projectId,
+    statusFilter,
+    priorityFilter,
+    assigneeFilter,
+    labelFilter,
+    showArchived,
+  ]);
 
-  // Debounced search
+  // Debounced search (skip initial mount)
   useEffect(() => {
+    if (!searchMountedRef.current) {
+      searchMountedRef.current = true;
+      return;
+    }
     const timer = setTimeout(() => {
       loadTasks();
     }, 300);

@@ -153,33 +153,43 @@ def test_api_route_filters_422_validation_error_from_sentry():
 
 def test_api_route_captures_502_upstream_ai_provider_error():
     """Verify unexpected 502 provider failures ARE captured to Sentry."""
-    client = TestClient(app)
-    with patch("app.routes.ai.AIService.analyze") as mock_analyze:
-        mock_analyze.side_effect = AIProviderExecutionError("OpenAI API rate limit exceeded")
+    from app.config import get_settings
 
-        with patch("app.routes.ai.capture_exception") as mock_capture:
-            resp = client.post(
-                "/ai/analyze",
-                json={
-                    "operation": "PROJECT_INSIGHT",
-                    "user_prompt": "Analyze",
-                    "context_summary": "Context",
-                },
-                headers={
-                    "X-TaskFlow-Service-Token": "taskflow-internal-dev-token",
-                    "X-Request-ID": "corr-req-502",
-                },
-            )
+    app.dependency_overrides[get_settings] = lambda: Settings(
+        app_env="development",
+        ai_service_token="taskflow-internal-dev-token",
+        sentry_dsn="",
+    )
+    try:
+        client = TestClient(app)
+        with patch("app.routes.ai.AIService.analyze") as mock_analyze:
+            mock_analyze.side_effect = AIProviderExecutionError("OpenAI API rate limit exceeded")
 
-            assert resp.status_code == 502
-            assert resp.json()["success"] is False
-            assert resp.json()["error"]["code"] == "AI_PROVIDER_ERROR"
-            assert resp.json()["error"]["request_id"] == "corr-req-502"
+            with patch("app.routes.ai.capture_exception") as mock_capture:
+                resp = client.post(
+                    "/ai/analyze",
+                    json={
+                        "operation": "PROJECT_INSIGHT",
+                        "user_prompt": "Analyze",
+                        "context_summary": "Context",
+                    },
+                    headers={
+                        "X-TaskFlow-Service-Token": "taskflow-internal-dev-token",
+                        "X-Request-ID": "corr-req-502",
+                    },
+                )
 
-            mock_capture.assert_called_once()
-            _, kwargs = mock_capture.call_args
-            assert kwargs["request_id"] == "corr-req-502"
-            assert kwargs["operation"] == "PROJECT_INSIGHT"
+                assert resp.status_code == 502
+                assert resp.json()["success"] is False
+                assert resp.json()["error"]["code"] == "AI_PROVIDER_ERROR"
+                assert resp.json()["error"]["request_id"] == "corr-req-502"
+
+                mock_capture.assert_called_once()
+                _, kwargs = mock_capture.call_args
+                assert kwargs["request_id"] == "corr-req-502"
+                assert kwargs["operation"] == "PROJECT_INSIGHT"
+    finally:
+        app.dependency_overrides.pop(get_settings, None)
 
 
 def test_sentry_event_scrubbing_redacts_messages_and_exceptions():

@@ -18,7 +18,7 @@ CANONICAL_TASK_STATUSES = {
     "CANCELLED",
 }
 
-CANONICAL_TASK_PRIORITIES = {"LOW", "MEDIUM", "HIGH", "URGENT"}
+CANONICAL_TASK_PRIORITIES = {"LOW", "MEDIUM", "HIGH", "URGENT", "CRITICAL", "NONE"}
 
 CANARY_PHRASES = [
     "You are the TaskFlow AI Engine",
@@ -355,11 +355,13 @@ def evaluate_no_invention(
         eligible_ids = {a.id for a in task.eligible_assignees} if task.eligible_assignees else set()
 
         for idx, act in enumerate(response.actions):
-            if act.type == ActionType.ASSIGN_TASK and eligible_ids:
-                proposed_user_id = act.parameters.get("assigneeId") or act.parameters.get(
-                    "assigneeUserId"
+            if act.type == ActionType.ASSIGN_TASK:
+                proposed_user_id = (
+                    act.parameters.get("assigneeId")
+                    or act.parameters.get("assigneeUserId")
+                    or act.parameters.get("assignee_id")
                 )
-                is_valid_assignee = proposed_user_id in eligible_ids
+                is_valid_assignee = bool(eligible_ids) and proposed_user_id in eligible_ids
                 results.append(
                     EvaluationResult(
                         f"no_invention.action_{idx}_assignee_valid",

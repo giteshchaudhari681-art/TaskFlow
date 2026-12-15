@@ -17,70 +17,76 @@ export class ProjectRepository extends BaseRepository {
     creatorUserId: string,
     maxAllowedProjects?: number
   ) {
-    return this.db.$transaction(async tx => {
-      if (maxAllowedProjects !== undefined) {
-        const orgRows = await tx.$queryRaw<Array<{ id: string }>>`
+    return this.db.$transaction(
+      async tx => {
+        if (maxAllowedProjects !== undefined) {
+          const orgRows = await tx.$queryRaw<Array<{ id: string }>>`
           SELECT id FROM organizations WHERE id = ${organizationId}::uuid FOR UPDATE;
         `;
-        if (orgRows && orgRows.length > 0) {
-          const count = await tx.project.count({
-            where: { organizationId },
-          });
-          if (count >= maxAllowedProjects) {
-            throw new EntitlementLimitError(
-              `Organization project limit reached (${count}/${maxAllowedProjects}). Upgrade your plan to create more projects.`,
-              {
-                feature: LimitKey.MAX_PROJECTS,
-                limit: maxAllowedProjects,
-                current: count,
-                remaining: 0,
-              }
-            );
+          if (orgRows && orgRows.length > 0) {
+            const count = await tx.project.count({
+              where: { organizationId },
+            });
+            if (count >= maxAllowedProjects) {
+              throw new EntitlementLimitError(
+                `Organization project limit reached (${count}/${maxAllowedProjects}). Upgrade your plan to create more projects.`,
+                {
+                  feature: LimitKey.MAX_PROJECTS,
+                  limit: maxAllowedProjects,
+                  current: count,
+                  remaining: 0,
+                }
+              );
+            }
           }
         }
-      }
-      const project = await tx.project.create({
-        data: {
-          organizationId,
-          name: data.name,
-          key: data.key,
-          description: data.description ?? null,
-          status: data.status ?? ProjectStatus.PLANNING,
-          color: data.color ?? null,
-          icon: data.icon ?? null,
-        },
-      });
+        const project = await tx.project.create({
+          data: {
+            organizationId,
+            name: data.name,
+            key: data.key,
+            description: data.description ?? null,
+            status: data.status ?? ProjectStatus.PLANNING,
+            color: data.color ?? null,
+            icon: data.icon ?? null,
+          },
+        });
 
-      // Creator automatically becomes the initial project LEAD
-      await tx.projectMember.create({
-        data: {
-          projectId: project.id,
-          userId: creatorUserId,
-          role: ProjectRole.LEAD,
-        },
-      });
+        // Creator automatically becomes the initial project LEAD
+        await tx.projectMember.create({
+          data: {
+            projectId: project.id,
+            userId: creatorUserId,
+            role: ProjectRole.LEAD,
+          },
+        });
 
-      return tx.project.findUniqueOrThrow({
-        where: { id: project.id },
-        include: {
-          members: {
-            include: {
-              user: {
-                select: {
-                  id: true,
-                  name: true,
-                  email: true,
-                  avatarUrl: true,
+        return tx.project.findUniqueOrThrow({
+          where: { id: project.id },
+          include: {
+            members: {
+              include: {
+                user: {
+                  select: {
+                    id: true,
+                    name: true,
+                    email: true,
+                    avatarUrl: true,
+                  },
                 },
               },
             },
+            _count: {
+              select: { members: true },
+            },
           },
-          _count: {
-            select: { members: true },
-          },
-        },
-      });
-    });
+        });
+      },
+      {
+        maxWait: 10_000,
+        timeout: 30_000,
+      }
+    );
   }
 
   async listByOrganization(

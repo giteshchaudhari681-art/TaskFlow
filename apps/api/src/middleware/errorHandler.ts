@@ -110,6 +110,15 @@ export const errorHandler = (
     );
   }
 
+  // Handle Prisma invalid UUID / PostgreSQL 22P02 invalid input syntax as 400 VALIDATION_ERROR
+  const prismaCode = (err as unknown as { code?: string }).code;
+  if (
+    prismaCode === 'P2023' ||
+    (prismaCode === 'P2010' && err.message?.includes('invalid input syntax for type uuid'))
+  ) {
+    return sendError(res, ERROR_CODES.VALIDATION_ERROR, 'Invalid identifier format', 400);
+  }
+
   // Handle body parser / raw body errors (e.g. malformed JSON, entity too large)
   const errorStatus =
     (err as unknown as { status?: number; statusCode?: number }).statusCode ||

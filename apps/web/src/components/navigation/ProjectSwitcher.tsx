@@ -37,21 +37,27 @@ export const ProjectSwitcher: React.FC<ProjectSwitcherProps> = ({
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
-  // Fetch projects when dropdown is opened
+  // Fetch projects when organization changes or dropdown opens
   useEffect(() => {
-    if (!isOpen) return;
-
+    let cancelled = false;
     setLoading(true);
     projectApi
       .listProjects(organizationId)
       .then(data => {
-        setProjects(data);
+        if (!cancelled) setProjects(data);
       })
       .catch(() => {})
       .finally(() => {
-        setLoading(false);
-        setTimeout(() => searchInputRef.current?.focus(), 50);
+        if (!cancelled) {
+          setLoading(false);
+          if (isOpen) {
+            setTimeout(() => searchInputRef.current?.focus(), 50);
+          }
+        }
       });
+    return () => {
+      cancelled = true;
+    };
   }, [isOpen, organizationId]);
 
   const selectedProject = projects.find(p => p.id === selectedProjectId);

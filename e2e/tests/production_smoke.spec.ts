@@ -98,11 +98,11 @@ test.describe('PR29: Production Smoke & Release Engineering Journey', () => {
     await expect(page.getByText('Total Tasks', { exact: true })).toBeVisible({ timeout: 10000 });
 
     // 7. Access Audit & Security Log (Authorized Owner)
-    await page.getByRole('button', { name: 'Audit', exact: true }).click();
+    await page.getByRole('link', { name: 'Audit', exact: true }).click();
     await expect(page.getByText('Security & Audit Log')).toBeVisible({ timeout: 10000 });
 
     // 8. Access Usage & Entitlement Plan (Authorized Owner)
-    await page.getByRole('button', { name: 'Usage', exact: true }).first().click();
+    await page.getByRole('link', { name: 'Usage', exact: true }).first().click();
     await expect(page.getByTestId('usage-settings-panel')).toBeVisible({ timeout: 10000 });
     await expect(page.getByTestId('current-plan-badge')).toContainText('FREE');
     await expect(page.getByTestId('meter-projects')).toBeVisible();

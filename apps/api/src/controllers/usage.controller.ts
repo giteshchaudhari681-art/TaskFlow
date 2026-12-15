@@ -50,7 +50,7 @@ export const updateOrganizationPlan = async (
     const updated = await entitlementService.updateOrganizationPlan(
       organizationId,
       parseResult.data.plan,
-      undefined,
+      parseResult.data.subscriptionStatus,
       req.user?.id,
       req.id
     );

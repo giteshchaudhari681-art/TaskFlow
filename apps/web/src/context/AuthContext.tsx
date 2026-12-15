@@ -8,7 +8,7 @@ import React, {
 } from 'react';
 import { AuthUser, UserOrgMembership } from '@taskflow/shared';
 import { LoginInput, RegisterInput } from '@taskflow/validation';
-import { api } from '../lib/api';
+import { api, registerSessionExpiredHandler } from '../lib/api';
 
 interface AuthContextType {
   user: AuthUser | null;
@@ -65,25 +65,35 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   }, []);
 
   useEffect(() => {
+    registerSessionExpiredHandler(() => {
+      setUser(null);
+      setOrganizations([]);
+      setActiveOrg(null);
+    });
     fetchSession();
+    return () => registerSessionExpiredHandler(null);
   }, [fetchSession]);
+
+  const applyMeContext = (me: Awaited<ReturnType<typeof api.getMe>>) => {
+    setUser(me.user);
+    setOrganizations(me.organizations);
+    if (me.organizations.length > 0) {
+      setActiveOrg(prev => {
+        if (prev) {
+          const stillExists = me.organizations.find(o => o.organizationId === prev.organizationId);
+          if (stillExists) return stillExists;
+        }
+        return me.organizations[0];
+      });
+    } else {
+      setActiveOrg(null);
+    }
+  };
 
   const refreshUser = async () => {
     try {
       const me = await api.getMe();
-      setUser(me.user);
-      setOrganizations(me.organizations);
-      if (me.organizations.length > 0) {
-        setActiveOrg(prev => {
-          if (prev) {
-            const stillExists = me.organizations.find(
-              o => o.organizationId === prev.organizationId
-            );
-            if (stillExists) return stillExists;
-          }
-          return me.organizations[0];
-        });
-      }
+      applyMeContext(me);
     } catch {
       // Ignored if session is invalid
     }
@@ -95,12 +105,14 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 
   const login = async (credentials: LoginInput) => {
     await api.login(credentials);
-    await refreshUser();
+    const me = await api.getMe();
+    applyMeContext(me);
   };
 
   const register = async (data: RegisterInput) => {
     await api.register(data);
-    await refreshUser();
+    const me = await api.getMe();
+    applyMeContext(me);
   };
 
   const logout = async () => {
