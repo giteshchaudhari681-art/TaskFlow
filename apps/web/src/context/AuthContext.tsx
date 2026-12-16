@@ -6,6 +6,7 @@ import React, {
   useCallback,
   ReactNode,
 } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { AuthUser, UserOrgMembership } from '@taskflow/shared';
 import { LoginInput, RegisterInput } from '@taskflow/validation';
 import { api, registerSessionExpiredHandler } from '../lib/api';
@@ -27,6 +28,7 @@ interface AuthContextType {
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
+  const queryClient = useQueryClient();
   const [user, setUser] = useState<AuthUser | null>(null);
   const [organizations, setOrganizations] = useState<UserOrgMembership[]>([]);
   const [activeOrg, setActiveOrg] = useState<UserOrgMembership | null>(null);
@@ -66,13 +68,14 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 
   useEffect(() => {
     registerSessionExpiredHandler(() => {
+      queryClient.clear();
       setUser(null);
       setOrganizations([]);
       setActiveOrg(null);
     });
     fetchSession();
     return () => registerSessionExpiredHandler(null);
-  }, [fetchSession]);
+  }, [fetchSession, queryClient]);
 
   const applyMeContext = (me: Awaited<ReturnType<typeof api.getMe>>) => {
     setUser(me.user);
@@ -105,12 +108,14 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 
   const login = async (credentials: LoginInput) => {
     await api.login(credentials);
+    queryClient.clear();
     const me = await api.getMe();
     applyMeContext(me);
   };
 
   const register = async (data: RegisterInput) => {
     await api.register(data);
+    queryClient.clear();
     const me = await api.getMe();
     applyMeContext(me);
   };
@@ -119,6 +124,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     setIsLoading(true);
     try {
       await api.logout().catch(console.error);
+      queryClient.clear();
       setUser(null);
       setOrganizations([]);
       setActiveOrg(null);

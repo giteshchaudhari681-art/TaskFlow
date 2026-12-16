@@ -1,7 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Layers, ChevronDown, Check, Search, ExternalLink, Plus } from 'lucide-react';
-import { ProjectListItem } from '@taskflow/shared';
-import { projectApi } from '../../lib/api';
+import { useProjectsQuery } from '../../hooks/queries/useProjects';
 
 interface ProjectSwitcherProps {
   organizationId: string;
@@ -19,9 +18,8 @@ export const ProjectSwitcher: React.FC<ProjectSwitcherProps> = ({
   onCreateProject,
 }) => {
   const [isOpen, setIsOpen] = useState(false);
-  const [projects, setProjects] = useState<ProjectListItem[]>([]);
   const [search, setSearch] = useState('');
-  const [loading, setLoading] = useState(false);
+  const { data: projects = [], isLoading: loading } = useProjectsQuery(organizationId);
 
   const containerRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
@@ -37,28 +35,12 @@ export const ProjectSwitcher: React.FC<ProjectSwitcherProps> = ({
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
-  // Fetch projects when organization changes or dropdown opens
+  // Focus search input when dropdown opens
   useEffect(() => {
-    let cancelled = false;
-    setLoading(true);
-    projectApi
-      .listProjects(organizationId)
-      .then(data => {
-        if (!cancelled) setProjects(data);
-      })
-      .catch(() => {})
-      .finally(() => {
-        if (!cancelled) {
-          setLoading(false);
-          if (isOpen) {
-            setTimeout(() => searchInputRef.current?.focus(), 50);
-          }
-        }
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [isOpen, organizationId]);
+    if (!isOpen) return;
+    const timer = setTimeout(() => searchInputRef.current?.focus(), 50);
+    return () => clearTimeout(timer);
+  }, [isOpen]);
 
   const selectedProject = projects.find(p => p.id === selectedProjectId);
 

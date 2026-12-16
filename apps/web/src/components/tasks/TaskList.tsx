@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
   Plus,
   Search,
@@ -14,14 +14,9 @@ import {
   List as ListIcon,
   Link2,
 } from 'lucide-react';
-import {
-  TaskListItem,
-  TaskStatus,
-  TaskPriority,
-  ProjectMemberDetail,
-  LabelItem,
-} from '@taskflow/shared';
-import { taskApi, labelApi } from '../../lib/api';
+import { TaskStatus, TaskPriority, ProjectMemberDetail, TaskFilterParams } from '@taskflow/shared';
+import { useProjectLabelsQuery } from '../../hooks/queries/useProjects';
+import { useTasksQuery } from '../../hooks/queries/useTasks';
 import { CreateTaskModal } from './CreateTaskModal';
 import { TaskDetailDrawer } from './TaskDetailDrawer';
 import { LabelBadge } from '../labels/LabelBadge';
@@ -48,91 +43,54 @@ export const TaskList: React.FC<TaskListProps> = ({
   onViewModeChange,
   initialSelectedTaskId,
 }) => {
-  const [tasks, setTasks] = useState<TaskListItem[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-
   // Filters
   const [search, setSearch] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
   const [priorityFilter, setPriorityFilter] = useState<string>('ALL');
   const [assigneeFilter, setAssigneeFilter] = useState<string>('ALL');
   const [labelFilter, setLabelFilter] = useState<string>('ALL');
   const [showArchived, setShowArchived] = useState(false);
-  const [projectLabels, setProjectLabels] = useState<LabelItem[]>([]);
 
   // Modals & Drawers
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(
     initialSelectedTaskId || null
   );
-  const searchMountedRef = React.useRef(false);
 
   useEffect(() => {
     setSelectedTaskId(initialSelectedTaskId || null);
   }, [initialSelectedTaskId]);
 
   useEffect(() => {
-    labelApi
-      .listLabels(organizationId, projectId)
-      .then(setProjectLabels)
-      .catch(() => {});
-  }, [organizationId, projectId]);
-
-  useEffect(() => {
-    loadTasks();
-  }, [
-    organizationId,
-    projectId,
-    statusFilter,
-    priorityFilter,
-    assigneeFilter,
-    labelFilter,
-    showArchived,
-  ]);
-
-  // Debounced search (skip initial mount)
-  useEffect(() => {
-    if (!searchMountedRef.current) {
-      searchMountedRef.current = true;
-      return;
-    }
     const timer = setTimeout(() => {
-      loadTasks();
+      setDebouncedSearch(search);
     }, 300);
     return () => clearTimeout(timer);
   }, [search]);
 
-  const loadTasks = async () => {
-    try {
-      setLoading(true);
-      setError(null);
+  const filterParams = useMemo<TaskFilterParams>(() => {
+    const params: TaskFilterParams = {};
+    if (statusFilter !== 'ALL') params.status = statusFilter as TaskStatus;
+    if (priorityFilter !== 'ALL') params.priority = priorityFilter as TaskPriority;
+    if (assigneeFilter !== 'ALL') params.assigneeId = assigneeFilter;
+    if (labelFilter !== 'ALL') params.labelIds = [labelFilter];
+    if (debouncedSearch.trim()) params.search = debouncedSearch.trim();
+    if (showArchived) params.archived = true;
+    return params;
+  }, [statusFilter, priorityFilter, assigneeFilter, labelFilter, debouncedSearch, showArchived]);
 
-      const filterParams: {
-        status?: TaskStatus;
-        priority?: TaskPriority;
-        assigneeId?: string;
-        search?: string;
-        archived?: boolean;
-        labelIds?: string[];
-      } = {};
+  const {
+    data: tasks = [],
+    isLoading: loading,
+    error: queryError,
+    refetch: loadTasks,
+  } = useTasksQuery(organizationId, projectId, filterParams);
 
-      if (statusFilter !== 'ALL') filterParams.status = statusFilter as TaskStatus;
-      if (priorityFilter !== 'ALL') filterParams.priority = priorityFilter as TaskPriority;
-      if (assigneeFilter !== 'ALL') filterParams.assigneeId = assigneeFilter;
-      if (labelFilter !== 'ALL') filterParams.labelIds = [labelFilter];
-      if (search.trim()) filterParams.search = search.trim();
-      if (showArchived) filterParams.archived = true;
+  const { data: projectLabels = [] } = useProjectLabelsQuery(organizationId, projectId);
 
-      const data = await taskApi.listTasks(organizationId, projectId, filterParams);
-      setTasks(data);
-    } catch (err: unknown) {
-      const apiErr = err as { message?: string };
-      setError(apiErr.message || 'Failed to load tasks');
-    } finally {
-      setLoading(false);
-    }
-  };
+  const error =
+    queryError instanceof Error ? queryError.message : queryError ? 'Failed to load tasks' : null;
 
   const getPriorityBadge = (priority: TaskPriority) => {
     switch (priority) {
@@ -311,7 +269,7 @@ export const TaskList: React.FC<TaskListProps> = ({
 
           {/* Refresh button */}
           <button
-            onClick={loadTasks}
+            onClick={() => loadTasks()}
             title="Refresh tasks"
             className="p-1.5 bg-[#0e1018] border border-[#1e2230] hover:border-[#323748] text-slate-500 hover:text-slate-200 rounded transition-colors cursor-pointer"
           >
@@ -371,7 +329,7 @@ export const TaskList: React.FC<TaskListProps> = ({
             <span>{error}</span>
           </div>
           <button
-            onClick={loadTasks}
+            onClick={() => loadTasks()}
             className="underline hover:text-rose-200 text-xs cursor-pointer"
           >
             Retry
@@ -526,7 +484,7 @@ export const TaskList: React.FC<TaskListProps> = ({
         members={members}
         isOpen={isCreateOpen}
         onClose={() => setIsCreateOpen(false)}
-        onCreated={loadTasks}
+        onCreated={() => loadTasks()}
       />
 
       {/* Task Detail Drawer */}
@@ -539,8 +497,8 @@ export const TaskList: React.FC<TaskListProps> = ({
           members={members}
           isOpen={!!selectedTaskId}
           onClose={() => setSelectedTaskId(null)}
-          onUpdated={loadTasks}
-          onDeleted={loadTasks}
+          onUpdated={() => loadTasks()}
+          onDeleted={() => loadTasks()}
         />
       )}
     </div>

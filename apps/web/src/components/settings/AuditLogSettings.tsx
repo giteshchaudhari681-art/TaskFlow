@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useMemo } from 'react';
 import {
   ShieldAlert,
   RefreshCw,
@@ -12,73 +12,63 @@ import {
   AlertTriangle,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
-import { auditApi, projectApi } from '../../lib/api';
-import { AuditEvent, AuditAction, AuditSource, ActorType, ProjectListItem } from '@taskflow/shared';
+import { useAuditEventsQuery } from '../../hooks/queries/useOrganization';
+import { useProjectsQuery } from '../../hooks/queries/useProjects';
+import { AuditAction, AuditEvent, AuditSource, ActorType } from '@taskflow/shared';
 import { Select } from '../ui/Select';
 
 export const AuditLogSettings: React.FC = () => {
   const { activeOrg } = useAuth();
-  const [events, setEvents] = useState<AuditEvent[]>([]);
-  const [projects, setProjects] = useState<ProjectListItem[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   // Filter state
   const [selectedAction, setSelectedAction] = useState<string>('');
   const [selectedProjectId, setSelectedProjectId] = useState<string>('');
   const [fromFilter, setFromFilter] = useState<string>('');
   const [toFilter, setToFilter] = useState<string>('');
+  const [appliedFrom, setAppliedFrom] = useState<string>('');
+  const [appliedTo, setAppliedTo] = useState<string>('');
   const [expandedEventId, setExpandedEventId] = useState<string | null>(null);
 
   // Pagination state
   const [page, setPage] = useState(1);
   const [limit] = useState(25);
-  const [totalPages, setTotalPages] = useState(1);
-  const [totalEvents, setTotalEvents] = useState(0);
 
-  // Load project directory for filter
-  useEffect(() => {
-    if (!activeOrg?.organizationId) return;
-    projectApi
-      .listProjects(activeOrg.organizationId)
-      .then(res => setProjects(res))
-      .catch(() => {});
-  }, [activeOrg?.organizationId]);
+  const { data: projects = [] } = useProjectsQuery(activeOrg?.organizationId);
 
-  const fetchEvents = async () => {
-    if (!activeOrg?.organizationId) return;
-    setLoading(true);
-    setErrorMsg(null);
-    try {
-      const res = await auditApi.listAuditEvents(activeOrg.organizationId, {
-        action: selectedAction ? (selectedAction as AuditAction) : undefined,
-        projectId: selectedProjectId || undefined,
-        from: fromFilter ? new Date(fromFilter).toISOString() : undefined,
-        to: toFilter ? new Date(toFilter).toISOString() : undefined,
-        page,
-        limit,
-      });
-      setEvents(res.items || []);
-      if (res.meta) {
-        setTotalPages(res.meta.totalPages || 1);
-        setTotalEvents(res.meta.total || 0);
-      }
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Failed to load audit events';
-      setErrorMsg(msg);
-    } finally {
-      setLoading(false);
-    }
-  };
+  const auditFilter = useMemo(
+    () => ({
+      action: selectedAction ? (selectedAction as AuditAction) : undefined,
+      projectId: selectedProjectId || undefined,
+      from: appliedFrom ? new Date(appliedFrom).toISOString() : undefined,
+      to: appliedTo ? new Date(appliedTo).toISOString() : undefined,
+      page,
+      limit,
+    }),
+    [selectedAction, selectedProjectId, appliedFrom, appliedTo, page, limit]
+  );
 
-  useEffect(() => {
-    fetchEvents();
-  }, [activeOrg?.organizationId, selectedAction, selectedProjectId, page]);
+  const {
+    data: auditData,
+    isLoading: loading,
+    error: queryError,
+    refetch: fetchEvents,
+  } = useAuditEventsQuery(activeOrg?.organizationId, auditFilter);
+
+  const events = auditData?.items ?? [];
+  const totalPages = auditData?.meta?.totalPages || 1;
+  const totalEvents = auditData?.meta?.total || 0;
+  const errorMsg =
+    queryError instanceof Error
+      ? queryError.message
+      : queryError
+        ? 'Failed to load audit events'
+        : null;
 
   const handleApplyDateFilters = (e: React.FormEvent) => {
     e.preventDefault();
     setPage(1);
-    fetchEvents();
+    setAppliedFrom(fromFilter);
+    setAppliedTo(toFilter);
   };
 
   const handleResetFilters = () => {
@@ -224,7 +214,7 @@ export const AuditLogSettings: React.FC = () => {
         <div className="flex items-center space-x-3">
           <button
             type="button"
-            onClick={fetchEvents}
+            onClick={() => fetchEvents()}
             disabled={loading}
             className="flex items-center space-x-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-taskflow-surface border border-taskflow-border text-taskflow-muted hover:text-white transition-all"
           >

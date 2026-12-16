@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { X, CheckCircle2, AlertCircle, Loader2, Calendar, User, Flag } from 'lucide-react';
 import { TaskStatus, TaskPriority, ProjectMemberDetail } from '@taskflow/shared';
 import { createTaskSchema } from '@taskflow/validation';
-import { taskApi } from '../../lib/api';
+import { useCreateTaskMutation } from '../../hooks/queries/useTasks';
 import { Select } from '../ui/Select';
 
 interface CreateTaskModalProps {
@@ -32,8 +32,9 @@ export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({
   const [priority, setPriority] = useState<TaskPriority>(TaskPriority.MEDIUM);
   const [assigneeId, setAssigneeId] = useState<string>('');
   const [dueDate, setDueDate] = useState<string>('');
-  const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const createTaskMutation = useCreateTaskMutation(organizationId, projectId);
+  const isSubmitting = createTaskMutation.isPending;
 
   React.useEffect(() => {
     if (isOpen) {
@@ -72,15 +73,12 @@ export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({
     }
 
     try {
-      setIsSubmitting(true);
-      await taskApi.createTask(organizationId, projectId, payload);
+      await createTaskMutation.mutateAsync(payload);
       onCreated();
       handleClose();
     } catch (err: unknown) {
       const apiErr = err as { message?: string };
       setError(apiErr.message || 'Failed to create task');
-    } finally {
-      setIsSubmitting(false);
     }
   };
 

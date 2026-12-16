@@ -1,8 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { User, Mail, Save, CheckCircle2, AlertCircle, Image, RefreshCw } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
-import { api } from '../../lib/api';
-import { UserProfile } from '@taskflow/shared';
+import { useProfileQuery, useUpdateProfileMutation } from '../../hooks/queries/useOrganization';
 
 const PRESET_AVATARS = [
   'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80',
@@ -13,32 +12,27 @@ const PRESET_AVATARS = [
 
 export const ProfileSettings: React.FC = () => {
   const { user, updateUser } = useAuth();
-  const [profile, setProfile] = useState<UserProfile | null>(null);
   const [name, setName] = useState('');
   const [avatarUrl, setAvatarUrl] = useState('');
-  const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  useEffect(() => {
-    const fetchProfile = async () => {
-      try {
-        setLoading(true);
-        const data = await api.getProfile();
-        setProfile(data);
-        setName(data.name);
-        setAvatarUrl(data.avatarUrl || '');
-      } catch (err: unknown) {
-        const msg = err instanceof Error ? err.message : 'Failed to load profile';
-        setErrorMsg(msg);
-      } finally {
-        setLoading(false);
-      }
-    };
+  const { data: profile = null, isLoading: loading, error: profileError } = useProfileQuery();
+  const updateProfileMutation = useUpdateProfileMutation();
+  const saving = updateProfileMutation.isPending;
 
-    fetchProfile();
-  }, []);
+  useEffect(() => {
+    if (profile) {
+      setName(profile.name);
+      setAvatarUrl(profile.avatarUrl || '');
+    }
+  }, [profile]);
+
+  useEffect(() => {
+    if (profileError) {
+      setErrorMsg(profileError instanceof Error ? profileError.message : 'Failed to load profile');
+    }
+  }, [profileError]);
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -47,25 +41,21 @@ export const ProfileSettings: React.FC = () => {
       return;
     }
 
-    setSaving(true);
     setErrorMsg(null);
     setSuccessMsg(null);
 
     try {
-      const updated = await api.updateProfile({
+      const updated = await updateProfileMutation.mutateAsync({
         name: name.trim(),
         avatarUrl: avatarUrl.trim() || null,
       });
 
-      setProfile(updated);
       updateUser({ name: updated.name, avatarUrl: updated.avatarUrl });
       setSuccessMsg('Profile details updated successfully');
       setTimeout(() => setSuccessMsg(null), 4000);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Failed to update profile';
       setErrorMsg(msg);
-    } finally {
-      setSaving(false);
     }
   };
 

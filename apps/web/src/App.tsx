@@ -1,4 +1,9 @@
 import React, { useState, useEffect } from 'react';
+import { QueryClientProvider, useQuery } from '@tanstack/react-query';
+import { queryClient } from './lib/queryClient';
+import { queryKeys } from './lib/queryKeys';
+import { useProjectsQuery } from './hooks/queries/useProjects';
+import { useMyWorkQuery } from './hooks/queries/useWorkAndNotifications';
 import {
   Routes,
   Route,
@@ -489,35 +494,33 @@ interface AppRoutesProps {
 export const AppRoutes: React.FC<AppRoutesProps> = ({ skipLoader = false }) => {
   const { user, activeOrg, isLoading } = useAuth();
   const navigate = useNavigate();
-  const [health, setHealth] = useState<HealthCheckData | null>(null);
-  const [healthLoading, setHealthLoading] = useState<boolean>(true);
-  const [healthError, setHealthError] = useState<string | null>(null);
   const [isLoaderDone, setIsLoaderDone] = useState(skipLoader);
 
-  const fetchHealth = async () => {
-    setHealthLoading(true);
-    setHealthError(null);
-    try {
-      const res = await fetch('/api/v1/health');
+  const {
+    data: health = null,
+    isLoading: healthLoading,
+    error: healthQueryError,
+  } = useQuery({
+    queryKey: queryKeys.health.status(),
+    queryFn: async ({ signal }): Promise<HealthCheckData> => {
+      const res = await fetch('/api/v1/health', { signal });
       if (!res.ok) throw new Error(`HTTP ${res.status}: ${res.statusText}`);
       const json = await res.json();
       if (json.success && json.data) {
-        setHealth(json.data);
-      } else {
-        throw new Error(json.error?.message || 'Unexpected response format');
+        return json.data as HealthCheckData;
       }
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Failed to connect to API server';
-      setHealthError(msg);
-      setHealth(null);
-    } finally {
-      setHealthLoading(false);
-    }
-  };
+      throw new Error(json.error?.message || 'Unexpected response format');
+    },
+    staleTime: 30_000,
+    retry: false,
+  });
 
-  useEffect(() => {
-    fetchHealth();
-  }, []);
+  const healthError =
+    healthQueryError instanceof Error
+      ? healthQueryError.message
+      : healthQueryError
+        ? 'Failed to connect to API server'
+        : null;
 
   const healthStatus: 'loading' | 'healthy' | 'error' = healthLoading
     ? 'loading'
@@ -626,9 +629,11 @@ const DashboardView: React.FC<DashboardViewProps> = ({
   onOpenSettings,
 }) => {
   const firstName = user?.name?.split(' ')[0] ?? 'there';
-  const [projects, setProjects] = React.useState<any[]>([]);
-  const [myWork, setMyWork] = React.useState<any>(null);
-  const [loadingData, setLoadingData] = React.useState(true);
+  const { data: projects = [], isLoading: projectsLoading } = useProjectsQuery(
+    activeOrg?.organizationId
+  );
+  const { data: myWork = null, isLoading: workLoading } = useMyWorkQuery();
+  const loadingData = Boolean(activeOrg) && (projectsLoading || workLoading);
 
   const mouseX = useMotionValue(0);
   const mouseY = useMotionValue(0);
@@ -639,42 +644,6 @@ const DashboardView: React.FC<DashboardViewProps> = ({
     mouseX.set(clientX - left);
     mouseY.set(clientY - top);
   }
-
-  React.useEffect(() => {
-    if (!activeOrg) {
-      setLoadingData(false);
-      return;
-    }
-    let cancelled = false;
-    const loadData = async () => {
-      setLoadingData(true);
-      try {
-        const { projectApi, workApi } = await import('./lib/api');
-        const [projRes, workRes] = await Promise.all([
-          projectApi
-            .listProjects(activeOrg.organizationId)
-            .then(data => ({ success: true, data }))
-            .catch(() => ({ success: false, data: [] })),
-          workApi
-            .getMyWork()
-            .then(data => ({ success: true, data }))
-            .catch(() => ({ success: false, data: null })),
-        ]);
-        if (!cancelled) {
-          if (projRes.success) setProjects(projRes.data);
-          if (workRes.success) setMyWork(workRes.data);
-        }
-      } catch (error) {
-        console.error('Failed to load dashboard data', error);
-      } finally {
-        if (!cancelled) setLoadingData(false);
-      }
-    };
-    loadData();
-    return () => {
-      cancelled = true;
-    };
-  }, [activeOrg]);
 
   const containerVariants: any = {
     hidden: { opacity: 0 },
@@ -755,10 +724,10 @@ const DashboardView: React.FC<DashboardViewProps> = ({
               <div className="h-10 bg-[#1c1916] rounded-[4px]" />
               <div className="h-10 bg-[#1c1916] rounded-[4px]" />
             </div>
-          ) : myWork && myWork.tasks && myWork.tasks.length > 0 ? (
+          ) : myWork && myWork.items && myWork.items.length > 0 ? (
             <div className="space-y-2">
               <div className="flex items-center justify-between p-3 bg-[#161310] border border-[#2e2924] rounded-[4px] card-interactive hover:bg-[#1c1916]">
-                <span className="text-sm text-[#f3ede4]">{myWork.tasks.length} active tasks</span>
+                <span className="text-sm text-[#f3ede4]">{myWork.items.length} active tasks</span>
                 <button onClick={onGoToMyWork} className="text-xs text-[#c45c26] hover:underline">
                   View all
                 </button>
@@ -829,8 +798,10 @@ const DashboardView: React.FC<DashboardViewProps> = ({
 
 export const App: React.FC = () => (
   <ErrorBoundary>
-    <AuthProvider>
-      <AppRoutes />
-    </AuthProvider>
+    <QueryClientProvider client={queryClient}>
+      <AuthProvider>
+        <AppRoutes />
+      </AuthProvider>
+    </QueryClientProvider>
   </ErrorBoundary>
 );

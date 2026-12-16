@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { X, Sparkles, AlertCircle, RefreshCw, Layers } from 'lucide-react';
 import { ProjectStatus } from '@taskflow/shared';
 import { createProjectSchema } from '@taskflow/validation';
-import { projectApi } from '../../lib/api';
+import { useCreateProjectMutation } from '../../hooks/queries/useProjects';
 import { Select } from '../ui/Select';
 
 interface CreateProjectModalProps {
@@ -34,8 +34,9 @@ export const CreateProjectModal: React.FC<CreateProjectModalProps> = ({
   const [description, setDescription] = useState('');
   const [status, setStatus] = useState<ProjectStatus>(ProjectStatus.PLANNING);
   const [color, setColor] = useState('#06b6d4');
-  const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const createProjectMutation = useCreateProjectMutation(organizationId);
+  const loading = createProjectMutation.isPending;
 
   // Auto-generate suggested key from name if user hasn't manually edited key
   useEffect(() => {
@@ -80,16 +81,13 @@ export const CreateProjectModal: React.FC<CreateProjectModalProps> = ({
       return;
     }
 
-    setLoading(true);
     try {
-      const project = await projectApi.createProject(organizationId, payload);
+      const project = await createProjectMutation.mutateAsync(payload);
       onSuccess(project.id);
       onClose();
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Failed to create project';
       setError(msg);
-    } finally {
-      setLoading(false);
     }
   };
 
