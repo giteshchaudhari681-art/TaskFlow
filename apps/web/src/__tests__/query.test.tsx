@@ -230,6 +230,40 @@ describe('TanStack Query Infrastructure & Integration', () => {
       );
     });
 
+    it('refetches projects on mount even when cached list is within staleTime', async () => {
+      const client = createQueryClient({ queries: { retry: false } });
+      client.setQueryData(queryKeys.projects.list('org-1', {}), []);
+
+      const listSpy = vi.spyOn(apiModule.projectApi, 'listProjects').mockResolvedValueOnce([
+        {
+          id: 'proj-api',
+          organizationId: 'org-1',
+          name: 'API Provisioned Project',
+          key: 'APIP',
+          status: ProjectStatus.ACTIVE,
+          color: '#06b6d4',
+          memberCount: 1,
+          taskCount: 0,
+          userRole: 'LEAD',
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+        } as never,
+      ]);
+
+      render(
+        <QueryClientProvider client={client}>
+          <ProjectsList
+            organizationId="org-1"
+            organizationName="TaskFlow"
+            onSelectProject={vi.fn()}
+          />
+        </QueryClientProvider>
+      );
+
+      await waitFor(() => expect(screen.getByText('API Provisioned Project')).toBeInTheDocument());
+      expect(listSpy).toHaveBeenCalledTimes(1);
+    });
+
     it('invalidates project lists after create project mutation', async () => {
       const client = createQueryClient({ queries: { retry: false } });
       const invalidateSpy = vi.spyOn(client, 'invalidateQueries');

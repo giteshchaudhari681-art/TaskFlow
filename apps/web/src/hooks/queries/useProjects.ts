@@ -12,7 +12,7 @@ import { ProjectListFilter, queryKeys } from '../../lib/queryKeys';
 export function useProjectsQuery(
   organizationId: string | undefined,
   filters?: ProjectListFilter,
-  options?: { enabled?: boolean }
+  options?: { enabled?: boolean; refetchOnMount?: boolean | 'always' }
 ) {
   const { isAuthenticated, isLoading: authLoading } = useAuth();
   const normalizedFilters = filters
@@ -28,13 +28,14 @@ export function useProjectsQuery(
     enabled:
       !authLoading && isAuthenticated && Boolean(organizationId) && (options?.enabled ?? true),
     staleTime: 2 * 60_000,
+    refetchOnMount: options?.refetchOnMount ?? 'always',
   });
 }
 
 export function useProjectQuery(
   organizationId: string | undefined,
   projectId: string | undefined,
-  options?: { enabled?: boolean }
+  options?: { enabled?: boolean; refetchOnMount?: boolean | 'always' }
 ) {
   const { isAuthenticated, isLoading: authLoading } = useAuth();
 
@@ -48,13 +49,14 @@ export function useProjectQuery(
       Boolean(projectId) &&
       (options?.enabled ?? true),
     staleTime: 2 * 60_000,
+    refetchOnMount: options?.refetchOnMount ?? 'always',
   });
 }
 
 export function useProjectMembersQuery(
   organizationId: string | undefined,
   projectId: string | undefined,
-  options?: { enabled?: boolean }
+  options?: { enabled?: boolean; refetchOnMount?: boolean | 'always' }
 ) {
   const { isAuthenticated, isLoading: authLoading } = useAuth();
 
@@ -68,13 +70,14 @@ export function useProjectMembersQuery(
       Boolean(projectId) &&
       (options?.enabled ?? true),
     staleTime: 2 * 60_000,
+    refetchOnMount: options?.refetchOnMount ?? 'always',
   });
 }
 
 export function useProjectDashboardQuery(
   organizationId: string | undefined,
   projectId: string | undefined,
-  options?: { enabled?: boolean }
+  options?: { enabled?: boolean; refetchOnMount?: boolean | 'always' }
 ) {
   const { isAuthenticated, isLoading: authLoading } = useAuth();
 
@@ -94,7 +97,7 @@ export function useProjectDashboardQuery(
 export function useProjectLabelsQuery(
   organizationId: string | undefined,
   projectId: string | undefined,
-  options?: { enabled?: boolean }
+  options?: { enabled?: boolean; refetchOnMount?: boolean | 'always' }
 ) {
   const { isAuthenticated, isLoading: authLoading } = useAuth();
 
